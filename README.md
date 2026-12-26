@@ -1,1 +1,2 @@
-# SMART-QUEUE
+# smart-queue
+SMART QUEUE clinic queue management

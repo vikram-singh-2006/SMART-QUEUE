@@ -1,0 +1,2532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Queue — HEALER Clinic Queue Management</title>
+  <meta name="description" content="Calm, real-time clinic queue management with staff controls, waiting room display, patient self-registration, and live token tracking." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23183B32'/%3E%3Crect x='6' y='6' width='52' height='52' rx='10' fill='none' stroke='%23B69A63' stroke-width='2'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-size='32' font-weight='600' fill='%23F7F5EF' text-anchor='middle'%3ESQ%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            forest: '#183B32',
+            darkpine: '#102B25',
+            ivory: '#F7F5EF',
+            antique: '#EFECE3',
+            gold: '#B69A63',
+            goldlight: '#CBB282',
+            sage: '#A8B5A3',
+            ink: '#292D2A',
+            muted: '#5D6560'
+          },
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --forest: #183B32;
+      --dark: #102B25;
+      --ivory: #F7F5EF;
+      --antique: #EFECE3;
+      --gold: #B69A63;
+      --sage: #A8B5A3;
+      --ink: #292D2A;
+    }
+    html, body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: var(--ivory);
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-display {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+    }
+    .split-bg {
+      background: linear-gradient(180deg, var(--forest) 0%, var(--forest) 52%, var(--ivory) 52%, var(--ivory) 100%);
+    }
+    .gold-rule {
+      width: 64px;
+      height: 2px;
+      background-color: var(--gold);
+    }
+    .card-elevated {
+      background: #ffffff;
+      border: 1px solid rgba(168, 181, 163, 0.35);
+      box-shadow: 0 12px 32px -12px rgba(16, 43, 37, 0.12);
+    }
+    .tv-token {
+      font-size: clamp(5.5rem, 17vw, 13.5rem);
+      line-height: 0.92;
+      letter-spacing: -0.02em;
+    }
+    .tracker-token {
+      font-size: clamp(4.75rem, 18vw, 9.5rem);
+      line-height: 0.95;
+      letter-spacing: -0.02em;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+    .pulse-dot {
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in {
+      animation: fadeIn 0.25s ease-out both;
+    }
+    .input-field {
+      width: 100%;
+      min-height: 46px;
+      padding: 0.6rem 0.85rem;
+      font-size: 16px;
+      background: #FAF9F6;
+      border: 1px solid rgba(168, 181, 163, 0.7);
+      border-radius: 0.5rem;
+      color: var(--ink);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .input-field:focus {
+      outline: none;
+      background: #fff;
+      border-color: var(--forest);
+      box-shadow: 0 0 0 3px rgba(24, 59, 50, 0.12);
+    }
+    .btn-primary {
+      min-height: 46px;
+      background: var(--forest);
+      color: var(--ivory);
+      border-radius: 0.5rem;
+      font-weight: 600;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover { background: var(--dark); }
+    .btn-primary:active { transform: scale(0.99); }
+    .btn-secondary {
+      min-height: 46px;
+      background: var(--antique);
+      color: var(--forest);
+      border: 1px solid rgba(168, 181, 163, 0.65);
+      border-radius: 0.5rem;
+      font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-secondary:hover {
+      background: #E5E0D3;
+      border-color: var(--gold);
+    }
+    #qrContainer img, #qrContainer canvas {
+      margin: 0 auto;
+      border-radius: 0.5rem;
+    }
+    /* Custom scrollbar subtle */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--ivory); }
+    ::-webkit-scrollbar-thumb { background: rgba(168, 181, 163, 0.7); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--forest); }
+  </style>
+<style>[data-tab="backend"]{display:none!important}</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <!-- Modal Root -->
+  <div id="modalRoot" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4"></div>
+
+  <!-- App Root -->
+  <div id="app" class="flex-1 flex flex-col"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'smart_queue_upgraded_v1';
+
+      const defaultState = {
+        auth: false,
+        staffEmail: 'desk@healerclinic.in',
+        view: 'signin', // 'signin' | 'dashboard' | 'display' | 'join' | 'track' | 'privacy'
+        dashTab: 'queue', // 'queue' | 'register' | 'history' | 'analytics' | 'settings'
+        activeTrackToken: null,
+        soundEnabled: true,
+        paused: false,
+        historySearch: '',
+        queueFilter: 'all', // 'all' | 'waiting' | 'current' | 'completed' | 'skipped' | 'cancelled'
+        clinic: {
+          name: 'HEALER',
+          address: 'A-402, gali no- 8',
+          hours: '9AM TO 6PM',
+          phone: '+91 98100 00000',
+          timezone: 'Asia/Kolkata',
+          tApproach: 3,
+          tReady: 1,
+          selfRegEnabled: true
+        },
+        nextTokenNum: 9,
+        patients: [
+          { id: '11111111-1111-4111-8111-111111111001', token: '001', name: 'Aarav Sharma', phone: '9811122334', email: 'aarav.s@example.com', age: 34, note: 'Follow-up consultation', status: 'completed', createdAt: Date.now() - 100 * 60000, startedAt: Date.now() - 95 * 60000, completedAt: Date.now() - 83 * 60000 },
+          { id: '11111111-1111-4111-8111-111111111002', token: '002', name: 'Meera Nair', phone: '9822233445', email: '', age: 29, note: 'Routine check-up', status: 'completed', createdAt: Date.now() - 88 * 60000, startedAt: Date.now() - 80 * 60000, completedAt: Date.now() - 68 * 60000 },
+          { id: '11111111-1111-4111-8111-111111111003', token: '003', name: 'Rohan Verma', phone: '9833344556', email: 'rohan.v@example.com', age: 42, note: 'Report review', status: 'skipped', createdAt: Date.now() - 72 * 60000, startedAt: null, completedAt: null },
+          { id: '11111111-1111-4111-8111-111111111004', token: '004', name: 'Priya Patel', phone: '9844455667', email: '', age: 31, note: 'Initial assessment', status: 'current', createdAt: Date.now() - 55 * 60000, startedAt: Date.now() - 6 * 60000, completedAt: null },
+          { id: '11111111-1111-4111-8111-111111111005', token: '005', name: 'Kabir Mehta', phone: '9855566778', email: 'kabir.m@example.com', age: 27, note: 'Prescription renewal', status: 'waiting', createdAt: Date.now() - 38 * 60000, startedAt: null, completedAt: null },
+          { id: '11111111-1111-4111-8111-111111111006', token: '006', name: 'Ananya Gupta', phone: '9866677889', email: '', age: 51, note: 'Blood pressure check', status: 'waiting', createdAt: Date.now() - 25 * 60000, startedAt: null, completedAt: null },
+          { id: '11111111-1111-4111-8111-111111111007', token: '007', name: 'Siddharth Rao', phone: '9877788990', email: 'sid.rao@example.com', age: 38, note: 'General consultation', status: 'waiting', createdAt: Date.now() - 14 * 60000, startedAt: null, completedAt: null },
+          { id: '11111111-1111-4111-8111-111111111008', token: '008', name: 'Neha Joshi', phone: '9888899001', email: '', age: 24, note: 'Lab test review', status: 'waiting', createdAt: Date.now() - 7 * 60000, startedAt: null, completedAt: null }
+        ],
+        hourlyFlow: [
+          { label: '9 AM', count: 3, avgWait: 8 },
+          { label: '10 AM', count: 6, avgWait: 14 },
+          { label: '11 AM', count: 8, avgWait: 18 },
+          { label: '12 PM', count: 5, avgWait: 12 },
+          { label: '1 PM', count: 3, avgWait: 7 },
+          { label: '2 PM', count: 4, avgWait: 10 },
+          { label: '3 PM', count: 7, avgWait: 15 },
+          { label: '4 PM', count: 5, avgWait: 11 }
+        ],
+        alertsEnabledTokens: {},
+        lastRegisteredId: null,
+        backend: {
+          mode: 'local', // 'local' | 'supabase'
+          publicBaseUrl: 'https://smart-queue.vs26102006.workers.dev/',
+          supabaseUrl: '',
+          supabaseAnonKey: '',
+          clinicId: '',
+          vapidPublicKey: ''
+        },
+        alertLog: []
+      };
+
+      let state = loadState();
+      let clockInterval = null;
+      let chartInstance = null;
+      let lastAlertedKey = {};
+      let supabaseClient = null;
+      let supabaseChannel = null;
+      let supabaseStatus = 'local'; // 'local' | 'connecting' | 'connected' | 'error'
+      let supabaseErrorMsg = '';
+
+      function makeUuid() {
+        try {
+          if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+        } catch (e) {}
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+          const r = Math.random() * 16 | 0;
+          const v = c === 'x' ? r : (r & 0x3 | 0x8);
+          return v.toString(16);
+        });
+      }
+
+      function isUuid(val) {
+        return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(val || '').trim());
+      }
+
+      function findPatientByRef(ref) {
+        const clean = decodeURIComponent(String(ref || '')).trim();
+        if (!clean) return null;
+        if (isUuid(clean)) return state.patients.find(p => p.id.toLowerCase() === clean.toLowerCase()) || null;
+        const padded = clean.replace(/^0+/, '') ? clean.padStart(3, '0') : clean;
+        return state.patients.find(p => p.token === clean || p.token === padded) || null;
+      }
+
+      async function connectSupabaseLive(showToast = true) {
+        const b = state.backend || {};
+        if (!b.supabaseUrl || !b.supabaseAnonKey || !isUuid(b.clinicId)) {
+          supabaseClient = null;
+          supabaseStatus = 'local';
+          supabaseErrorMsg = '';
+          if (showToast) toast('Enter valid Supabase URL, Anon Key, and Clinic UUID to connect live.', 'warn');
+          return false;
+        }
+        if (typeof window === 'undefined' || !window.supabase || !window.supabase.createClient) {
+          supabaseStatus = 'error';
+          supabaseErrorMsg = 'Supabase JS library failed to load.';
+          if (showToast) toast(supabaseErrorMsg, 'error');
+          return false;
+        }
+        try {
+          supabaseStatus = 'connecting';
+          supabaseErrorMsg = '';
+          supabaseClient = window.supabase.createClient(b.supabaseUrl, b.supabaseAnonKey);
+          const clinicRes = await supabaseClient
+            .from('clinics')
+            .select('id, name, address, hours, phone, timezone, t_approach, t_ready, self_reg_enabled, paused, next_token_num')
+            .eq('id', b.clinicId)
+            .maybeSingle();
+          if (clinicRes && clinicRes.data) {
+            const c = clinicRes.data;
+            state.clinic.name = c.name || state.clinic.name;
+            state.clinic.address = c.address || state.clinic.address;
+            state.clinic.hours = c.hours || state.clinic.hours;
+            state.clinic.phone = c.phone || state.clinic.phone;
+            state.clinic.timezone = c.timezone || state.clinic.timezone;
+            state.clinic.tApproach = Number.isFinite(c.t_approach) ? c.t_approach : state.clinic.tApproach;
+            state.clinic.tReady = Number.isFinite(c.t_ready) ? c.t_ready : state.clinic.tReady;
+            state.clinic.selfRegEnabled = typeof c.self_reg_enabled === 'boolean' ? c.self_reg_enabled : state.clinic.selfRegEnabled;
+            state.paused = !!c.paused;
+            if (Number.isFinite(c.next_token_num)) state.nextTokenNum = c.next_token_num;
+          }
+          const { data, error } = await supabaseClient
+            .from('patients')
+            .select('id, token, name, phone, email, age, note, status, created_at, started_at, completed_at')
+            .eq('clinic_id', b.clinicId)
+            .order('created_at', { ascending: true });
+          if (error) throw error;
+          if (Array.isArray(data)) {
+            state.patients = data.map(row => ({
+              id: row.id,
+              token: row.token || '000',
+              name: row.name || 'Patient',
+              phone: row.phone || '',
+              email: row.email || '',
+              age: row.age,
+              note: row.note || '',
+              status: row.status || 'waiting',
+              createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+              startedAt: row.started_at ? new Date(row.started_at).getTime() : null,
+              completedAt: row.completed_at ? new Date(row.completed_at).getTime() : null
+            }));
+          }
+          if (supabaseChannel) {
+            try { supabaseClient.removeChannel(supabaseChannel); } catch (e) {}
+          }
+          supabaseChannel = supabaseClient
+            .channel('smart-queue-live-' + b.clinicId)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'patients', filter: 'clinic_id=eq.' + b.clinicId }, () => {
+              connectSupabaseLive(false).then(() => { evaluateProximityAlerts(); render(); });
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'clinics', filter: 'id=eq.' + b.clinicId }, () => {
+              connectSupabaseLive(false).then(() => render());
+            })
+            .subscribe();
+          supabaseStatus = 'connected';
+          state.backend.mode = 'supabase';
+          saveState();
+          if (showToast) toast('Connected to live Supabase queue!', 'success');
+          render();
+          return true;
+        } catch (err) {
+          supabaseStatus = 'error';
+          supabaseErrorMsg = (err && err.message) ? err.message : 'Connection failed. Check URL, key, and RLS policies.';
+          if (showToast) toast('Supabase error: ' + supabaseErrorMsg, 'error');
+          render();
+          return false;
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return Object.assign({}, defaultState, parsed, {
+              clinic: Object.assign({}, defaultState.clinic, parsed.clinic || {}),
+              backend: Object.assign({}, defaultState.backend, parsed.backend || {}),
+              view: defaultState.view,
+              dashTab: parsed.dashTab || 'queue'
+            });
+          }
+        } catch (e) {}
+        return JSON.parse(JSON.stringify(defaultState));
+      }
+
+      function saveState() {
+        try {
+          const toSave = {
+            auth: state.auth,
+            staffEmail: state.staffEmail,
+            dashTab: state.dashTab,
+            soundEnabled: state.soundEnabled,
+            paused: state.paused,
+            clinic: state.clinic,
+            nextTokenNum: state.nextTokenNum,
+            patients: state.patients,
+            hourlyFlow: state.hourlyFlow,
+            alertsEnabledTokens: state.alertsEnabledTokens,
+            backend: state.backend,
+            alertLog: (state.alertLog || []).slice(0, 20)
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+        } catch (e) {}
+      }
+
+      function esc(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function padToken(num) {
+        return String(num).padStart(3, '0');
+      }
+
+      function formatPhone(p) {
+        const digits = String(p || '').replace(/\D/g, '');
+        if (digits.length === 10) return '+91 ' + digits.slice(0, 5) + ' ' + digits.slice(5);
+        return p ? '+91 ' + digits : '—';
+      }
+
+      function formatTime(ts) {
+        if (!ts) return '—';
+        try {
+          return new Date(ts).toLocaleTimeString('en-IN', {
+            timeZone: state.clinic.timezone || 'Asia/Kolkata',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+          });
+        } catch (e) {
+          return new Date(ts).toLocaleTimeString();
+        }
+      }
+
+      function getNowClock() {
+        try {
+          return new Date().toLocaleString('en-IN', {
+            timeZone: state.clinic.timezone || 'Asia/Kolkata',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true
+          });
+        } catch (e) {
+          return new Date().toLocaleString();
+        }
+      }
+
+      function computeStats() {
+        const current = state.patients.find(p => p.status === 'current') || null;
+        const waiting = state.patients.filter(p => p.status === 'waiting');
+        const completed = state.patients.filter(p => p.status === 'completed');
+        const skipped = state.patients.filter(p => p.status === 'skipped');
+        const cancelled = state.patients.filter(p => p.status === 'cancelled');
+
+        let avgMin = 12;
+        const durations = completed
+          .filter(p => p.startedAt && p.completedAt && p.completedAt > p.startedAt)
+          .map(p => (p.completedAt - p.startedAt) / 60000);
+        if (durations.length > 0) {
+          avgMin = Math.max(1, Math.round(durations.reduce((a, b) => a + b, 0) / durations.length));
+        }
+        return {
+          current,
+          waiting,
+          completed,
+          skipped,
+          cancelled,
+          total: state.patients.length,
+          avgMin
+        };
+      }
+
+      function playChime() {
+        if (!state.soundEnabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+          [587.33, 880].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.16);
+            gain.gain.setValueAtTime(0.001, now + i * 0.16);
+            gain.gain.exponentialRampToValueAtTime(0.09, now + i * 0.16 + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.55);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.16);
+            osc.stop(now + i * 0.16 + 0.6);
+          });
+        } catch (e) {}
+      }
+
+      function toast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+        const el = document.createElement('div');
+        const palette = {
+          success: 'bg-forest text-ivory border-gold',
+          error: 'bg-red-900 text-white border-red-400',
+          warn: 'bg-amber-900 text-amber-50 border-amber-400',
+          info: 'bg-darkpine text-ivory border-sage/60'
+        }[type] || 'bg-forest text-ivory border-gold';
+        el.className = `pointer-events-auto border-l-4 px-4 py-3 rounded-lg shadow-lg text-sm flex items-center justify-between gap-3 fade-in ${palette}`;
+        el.innerHTML = `<span>${esc(message)}</span><button type="button" class="opacity-70 hover:opacity-100 text-base leading-none" aria-label="Dismiss">&times;</button>`;
+        el.querySelector('button').addEventListener('click', () => el.remove());
+        container.appendChild(el);
+        setTimeout(() => { if (el.parentNode) el.remove(); }, 3600);
+      }
+
+      function copyText(text, label) {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(
+            () => toast(`${label || 'Copied'} to clipboard`, 'success'),
+            () => fallbackCopy(text, label)
+          );
+        } else {
+          fallbackCopy(text, label);
+        }
+      }
+
+      function fallbackCopy(text, label) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          toast(`${label || 'Copied'} to clipboard`, 'success');
+        } catch (e) {
+          toast('Could not copy link', 'error');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function openModal({ title, bodyHtml, confirmLabel, cancelLabel = 'Cancel', danger = false, onConfirm }) {
+        const root = document.getElementById('modalRoot');
+        root.className = 'fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4';
+        root.innerHTML = `
+          <div class="card-elevated rounded-xl max-w-md w-full p-6 fade-in border-t-4 ${danger ? 'border-t-red-700' : 'border-t-gold'}">
+            <h3 class="font-display text-2xl font-semibold text-forest mb-2">${esc(title)}</h3>
+            <div class="text-sm text-ink/85 leading-relaxed mb-5">${bodyHtml}</div>
+            <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <button type="button" id="modalCancelBtn" class="btn-secondary px-4 text-sm">${esc(cancelLabel)}</button>
+              ${confirmLabel ? `<button type="button" id="modalConfirmBtn" class="min-h-[46px] px-5 rounded-lg text-sm font-semibold text-white transition ${danger ? 'bg-red-800 hover:bg-red-900' : 'bg-forest hover:bg-darkpine'}">${esc(confirmLabel)}</button>` : ''}
+            </div>
+          </div>
+        `;
+        const close = () => {
+          root.className = 'fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4';
+          root.innerHTML = '';
+        };
+        document.getElementById('modalCancelBtn').addEventListener('click', close);
+        root.addEventListener('click', (e) => { if (e.target === root) close(); }, { once: true });
+        if (confirmLabel && onConfirm) {
+          document.getElementById('modalConfirmBtn').addEventListener('click', () => {
+            onConfirm();
+            close();
+          });
+        }
+      }
+
+      function clearTimers() {
+        if (clockInterval) {
+          clearInterval(clockInterval);
+          clockInterval = null;
+        }
+        if (chartInstance) {
+          chartInstance.destroy();
+          chartInstance = null;
+        }
+      }
+
+      function navigate(view, opts = {}) {
+        clearTimers();
+        state.view = view;
+        if (opts.tab) state.dashTab = opts.tab;
+        if (opts.token !== undefined) state.activeTrackToken = opts.token;
+        try {
+          if (view === 'display') history.replaceState(null, '', '#display');
+          else if (view === 'join') history.replaceState(null, '', '#join');
+          else if (view === 'privacy') history.replaceState(null, '', '#privacy');
+          else if (view === 'track' && state.activeTrackToken) history.replaceState(null, '', `#t=${state.activeTrackToken}`);
+          else if (view === 'dashboard') history.replaceState(null, '', '#dashboard');
+          else history.replaceState(null, '', '#signin');
+        } catch (e) {}
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function routeFromHash() {
+        const hash = (window.location.hash || '').replace(/^#/, '');
+        if (hash === 'display') return 'display';
+        if (hash === 'join') return 'join';
+        if (hash === 'privacy') return 'privacy';
+        if (hash.startsWith('t=')) {
+          state.activeTrackToken = hash.slice(2);
+          return 'track';
+        }
+        if (hash === 'dashboard' && state.auth) return 'dashboard';
+        return state.auth ? 'dashboard' : 'signin';
+      }
+
+      function statusBadge(status) {
+        const styles = {
+          current: 'bg-forest text-ivory border-forest',
+          waiting: 'bg-amber-50 text-amber-900 border-amber-300',
+          completed: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+          skipped: 'bg-orange-50 text-orange-900 border-orange-200',
+          cancelled: 'bg-stone-100 text-stone-600 border-stone-300'
+        };
+        const label = status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Unknown';
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[status] || styles.cancelled}">${esc(label)}</span>`;
+      }
+
+      function clinicLogoSvg(size = 36, light = false) {
+        const bg = light ? '#F7F5EF' : '#183B32';
+        const fg = light ? '#183B32' : '#F7F5EF';
+        const stroke = '#B69A63';
+        return `
+          <svg width="${size}" height="${size}" viewBox="0 0 64 64" class="shrink-0" aria-hidden="true">
+            <rect width="64" height="64" rx="14" fill="${bg}" />
+            <rect x="5" y="5" width="54" height="54" rx="10" fill="none" stroke="${stroke}" stroke-width="2" />
+            <path d="M32 18v28M18 32h28" stroke="${fg}" stroke-width="3.5" stroke-linecap="round" />
+            <circle cx="32" cy="32" r="18" fill="none" stroke="${stroke}" stroke-opacity="0.45" stroke-width="1.5" />
+          </svg>
+        `;
+      }
+
+      function getPublicBase() {
+        const cfg = (state.backend && state.backend.publicBaseUrl || '').trim();
+        if (cfg && /^https?:\/\//i.test(cfg)) {
+          return cfg.replace(/#.*$/, '').replace(/\/?$/, '/');
+        }
+        return window.location.href.split('#')[0];
+      }
+
+      function getRegistrationUrl() {
+        return getPublicBase() + '#join';
+      }
+
+      function getTrackingUrl(patientOrRef) {
+        const p = (patientOrRef && typeof patientOrRef === 'object') ? patientOrRef : findPatientByRef(patientOrRef);
+        const ref = p ? p.id : String(patientOrRef || '');
+        return getPublicBase() + '#t=' + encodeURIComponent(ref);
+      }
+
+      function getWhatsAppShareUrl(patient) {
+        const url = getTrackingUrl(patient);
+        const msg = `Hello ${patient.name}, your token at ${state.clinic.name} is ${patient.token}. Track your live turn here: ${url}`;
+        const digits = String(patient.phone || '').replace(/\D/g, '').slice(-10);
+        const phonePrefix = digits.length === 10 ? '91' + digits : '';
+        return `https://wa.me/${phonePrefix}?text=${encodeURIComponent(msg)}`;
+      }
+
+      function getNotificationPermissionState() {
+        if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+        return Notification.permission; // 'granted' | 'denied' | 'default'
+      }
+
+      function logAlert(token, level, message) {
+        if (!state.alertLog) state.alertLog = [];
+        state.alertLog.unshift({
+          id: 'al-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+          token,
+          level,
+          message,
+          ts: Date.now()
+        });
+        state.alertLog = state.alertLog.slice(0, 15);
+      }
+
+      function triggerPatientNotification(patient, title, body, level) {
+        playChime();
+        toast(`${title}: ${body}`, level === 'urgent' ? 'success' : 'info');
+        logAlert(patient.token, level || 'info', `${title} — ${body}`);
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(title, {
+              body,
+              tag: `sq-${patient.token}-${level}`,
+              renotify: true
+            });
+          } catch (e) {}
+        }
+      }
+
+      function evaluateProximityAlerts() {
+        const stats = computeStats();
+        stats.waiting.forEach((p, idx) => {
+          if (!state.alertsEnabledTokens[p.token]) return;
+          if (idx <= state.clinic.tReady) {
+            const key = `${p.token}:ready`;
+            if (!lastAlertedKey[key]) {
+              lastAlertedKey[key] = true;
+              triggerPatientNotification(
+                p,
+                `Token ${p.token} — Get Ready`,
+                `You are next in line at ${state.clinic.name}. Please stay near the consultation room.`,
+                'urgent'
+              );
+            }
+          } else if (idx <= state.clinic.tApproach) {
+            const key = `${p.token}:approach`;
+            if (!lastAlertedKey[key]) {
+              lastAlertedKey[key] = true;
+              triggerPatientNotification(
+                p,
+                `Token ${p.token} — Approaching`,
+                `${idx} patient${idx === 1 ? '' : 's'} ahead of you at ${state.clinic.name}.`,
+                'info'
+              );
+            }
+          }
+        });
+        if (stats.current && state.alertsEnabledTokens[stats.current.token]) {
+          const key = `${stats.current.token}:current`;
+          if (!lastAlertedKey[key]) {
+            lastAlertedKey[key] = true;
+            triggerPatientNotification(
+              stats.current,
+              `Token ${stats.current.token} — Your Turn!`,
+              `Please proceed to the consultation room at ${state.clinic.name}.`,
+              'urgent'
+            );
+          }
+        }
+      }
+
+      function shareTrackingLink(patient) {
+        const url = getTrackingUrl(patient);
+        const text = `${state.clinic.name} — Token ${patient.token} live tracker`;
+        if (navigator.share) {
+          navigator.share({ title: text, text: `Track your live queue status for token ${patient.token}.`, url })
+            .catch(() => copyText(url, `Token ${patient.token} link`));
+        } else {
+          copyText(url, `Token ${patient.token} link`);
+        }
+      }
+
+      /* ---------------- Queue Mutations ---------------- */
+
+
+      function isLiveDb() {
+        return supabaseStatus === 'connected' && supabaseClient && isUuid(state.backend && state.backend.clinicId);
+      }
+
+      async function dbRegisterPatient(patient) {
+        if (!isLiveDb()) return patient;
+        const cid = state.backend.clinicId;
+        try {
+          const rpcRes = await supabaseClient.rpc('register_patient', {
+            p_clinic_id: cid,
+            p_name: patient.name,
+            p_phone: patient.phone,
+            p_email: patient.email || '',
+            p_age: patient.age || null,
+            p_note: patient.note || '',
+            p_request_id: patient.id
+          });
+          if (!rpcRes.error && rpcRes.data) {
+            const row = rpcRes.data;
+            return {
+              id: row.id,
+              token: row.token || patient.token,
+              name: row.name || patient.name,
+              phone: row.phone || patient.phone,
+              email: row.email || '',
+              age: row.age,
+              note: row.note || '',
+              status: row.status || 'waiting',
+              createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+              startedAt: row.started_at ? new Date(row.started_at).getTime() : null,
+              completedAt: row.completed_at ? new Date(row.completed_at).getTime() : null
+            };
+          }
+          // Fallback to direct insert if RPC is not deployed yet
+          const ins = await supabaseClient.from('patients').insert({
+            id: patient.id,
+            clinic_id: cid,
+            token: patient.token,
+            name: patient.name,
+            phone: patient.phone,
+            email: patient.email || '',
+            age: patient.age || null,
+            note: patient.note || '',
+            status: 'waiting',
+            request_id: patient.id
+          }).select().single();
+          if (ins.error) throw ins.error;
+          return patient;
+        } catch (err) {
+          toast('Database write failed: ' + (err.message || 'Check RLS policies'), 'error');
+          return null;
+        }
+      }
+
+      async function dbUpdatePatient(id, patch) {
+        if (!isLiveDb()) return true;
+        try {
+          const { error } = await supabaseClient
+            .from('patients')
+            .update(patch)
+            .eq('id', id)
+            .eq('clinic_id', state.backend.clinicId);
+          if (error) throw error;
+          return true;
+        } catch (err) {
+          toast('Database update failed: ' + (err.message || 'Check RLS policies'), 'error');
+          return false;
+        }
+      }
+
+      async function dbDeletePatient(id) {
+        if (!isLiveDb()) return true;
+        try {
+          const { error } = await supabaseClient
+            .from('patients')
+            .delete()
+            .eq('id', id)
+            .eq('clinic_id', state.backend.clinicId);
+          if (error) throw error;
+          return true;
+        } catch (err) {
+          toast('Database delete failed: ' + (err.message || 'Check RLS policies'), 'error');
+          return false;
+        }
+      }
+
+      async function dbUpdateClinic(patch) {
+        if (!isLiveDb()) return true;
+        try {
+          const { error } = await supabaseClient
+            .from('clinics')
+            .update(Object.assign({}, patch, { updated_at: new Date().toISOString() }))
+            .eq('id', state.backend.clinicId);
+          if (error) throw error;
+          return true;
+        } catch (err) {
+          toast('Clinic update failed: ' + (err.message || 'Check RLS policies'), 'error');
+          return false;
+        }
+      }
+
+      function registerPatient(data) {
+        const cleanPhone = String(data.phone || '').replace(/\D/g, '').slice(-10);
+        if (!data.name || data.name.trim().length < 2) {
+          return { error: 'Please enter the patient’s full name (at least 2 characters).' };
+        }
+        if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+          return { error: 'Please enter a valid 10-digit Indian mobile number starting with 6–9.' };
+        }
+        if (!data.consent) {
+          return { error: 'Please agree to the privacy notice to continue.' };
+        }
+
+        const token = padToken(state.nextTokenNum++);
+        const patient = {
+          id: makeUuid(),
+          token,
+          name: data.name.trim(),
+          phone: cleanPhone,
+          email: (data.email || '').trim(),
+          age: data.age ? Number(data.age) : null,
+          note: (data.note || '').trim().slice(0, 300),
+          status: 'waiting',
+          createdAt: Date.now(),
+          startedAt: null,
+          completedAt: null
+        };
+        state.patients.push(patient);
+        state.alertsEnabledTokens[token] = true;
+        state.lastRegisteredId = patient.id;
+        saveState();
+        toast(`Token ${token} issued for ${patient.name}`, 'success');
+        return { patient };
+      }
+
+      function callNextPatient() {
+        const stats = computeStats();
+        if (stats.current) {
+          stats.current.status = 'completed';
+          stats.current.completedAt = Date.now();
+          dbUpdatePatient(stats.current.id, { status: 'completed', completed_at: new Date(stats.current.completedAt).toISOString() });
+        }
+        if (stats.waiting.length > 0) {
+          const next = stats.waiting[0];
+          next.status = 'current';
+          next.startedAt = Date.now();
+          dbUpdatePatient(next.id, { status: 'current', started_at: new Date(next.startedAt).toISOString() });
+          playChime();
+          toast(`Now serving token ${next.token} — ${next.name}`, 'success');
+        } else {
+          toast(stats.current ? `Completed token ${stats.current.token}. No patients waiting.` : 'No patients waiting in the queue.', 'info');
+        }
+        evaluateProximityAlerts();
+        saveState();
+        render();
+      }
+
+      function togglePause() {
+        state.paused = !state.paused;
+        dbUpdateClinic({ paused: state.paused });
+        saveState();
+        toast(state.paused ? 'Queue paused' : 'Queue resumed', state.paused ? 'warn' : 'success');
+        render();
+      }
+
+      function updatePatientStatus(id, newStatus) {
+        const p = state.patients.find(x => x.id === id);
+        if (!p) return;
+        const patch = { status: newStatus };
+        if (newStatus === 'current') {
+          const prev = state.patients.find(x => x.status === 'current');
+          if (prev && prev.id !== p.id) {
+            prev.status = 'completed';
+            prev.completedAt = Date.now();
+            dbUpdatePatient(prev.id, { status: 'completed', completed_at: new Date(prev.completedAt).toISOString() });
+          }
+          p.startedAt = Date.now();
+          patch.started_at = new Date(p.startedAt).toISOString();
+          playChime();
+        } else if (newStatus === 'completed') {
+          p.completedAt = Date.now();
+          patch.completed_at = new Date(p.completedAt).toISOString();
+        }
+        p.status = newStatus;
+        dbUpdatePatient(p.id, patch);
+        evaluateProximityAlerts();
+        saveState();
+        toast(`Token ${p.token} marked as ${newStatus}`, 'info');
+        render();
+      }
+
+      function erasePatient(id) {
+        const p = state.patients.find(x => x.id === id);
+        if (!p) return;
+        openModal({
+          title: 'Delete patient record?',
+          bodyHtml: `This will permanently remove <strong>${esc(p.name)}</strong> (Token <strong>${esc(p.token)}</strong>) from today's queue and local history. This action cannot be undone.`,
+          confirmLabel: 'Delete permanently',
+          danger: true,
+          onConfirm: () => {
+            dbDeletePatient(id);
+            state.patients = state.patients.filter(x => x.id !== id);
+            saveState();
+            toast(`Deleted record for ${p.name}`, 'warn');
+            render();
+          }
+        });
+      }
+
+      /* ---------------- Views ---------------- */
+
+      function renderSignIn() {
+        const stats = computeStats();
+        return `
+          <div class="min-h-screen split-bg flex flex-col justify-between px-4 py-4">
+            <div class="max-w-md w-full mx-auto flex-1 flex flex-col justify-center">
+              <!-- Brand Wordmark -->
+              <div class="text-center mb-5 fade-in">
+                <div class="inline-flex items-center gap-3 mb-3">
+                  ${clinicLogoSvg(44, true)}
+                  <h1 class="font-display text-4xl sm:text-5xl font-semibold tracking-tight text-ivory leading-none">Smart Queue</h1>
+                </div>
+                <div class="gold-rule mx-auto mb-3"></div>
+                <p class="text-ivory/85 text-sm sm:text-base tracking-wide">Your time matters. Your care comes first.</p>
+                <p class="text-goldlight text-xs uppercase tracking-[0.18em] mt-2">${esc(state.clinic.name)} &bull; ${esc(state.clinic.hours)}</p>
+              </div>
+
+              <!-- Sign-In Card -->
+              <div class="card-elevated rounded-xl border-t-[3px] border-t-gold p-5 sm:p-6 fade-in">
+                <div class="flex items-start justify-between gap-2 mb-5">
+                  <div>
+                    <h2 class="font-display text-3xl font-semibold text-forest leading-tight">Staff sign in</h2>
+                    <p class="text-xs text-muted mt-1">Manage live tokens, check-ins, and clinic settings.</p>
+                  </div>
+                  <span class="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-antique text-forest border border-sage/50">
+                    ${stats.waiting.length} waiting
+                  </span>
+                </div>
+
+                <div id="signinError" class="hidden mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-sm"></div>
+
+                <form id="signinForm" class="space-y-4" novalidate>
+                  <div>
+                    <label for="signinEmail" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Email address</label>
+                    <input id="signinEmail" type="email" autocomplete="email" class="input-field" value="${esc(state.staffEmail)}" placeholder="desk@healerclinic.in" required />
+                  </div>
+                  <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                      <label for="signinPassword" class="block text-xs font-semibold uppercase tracking-wider text-forest">Password</label>
+                      <button type="button" id="forgotPwBtn" class="text-xs font-medium text-forest hover:underline">Forgot password?</button>
+                    </div>
+                    <div class="relative">
+                      <input id="signinPassword" type="password" autocomplete="current-password" class="input-field pr-16" value="healer-demo" placeholder="Enter password" required />
+                      <button type="button" id="togglePwBtn" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted hover:text-forest px-2 py-1 rounded">Show</button>
+                    </div>
+                  </div>
+                  <button type="submit" class="btn-primary w-full text-sm tracking-wide">Sign in to dashboard</button>
+                </form>
+
+                <div class="mt-5 pt-5 border-t border-antique grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
+                  <button type="button" data-nav="display" class="btn-secondary px-3 text-xs flex items-center justify-center gap-1.5">
+                    <span>Waiting room TV</span>
+                  </button>
+                  <button type="button" data-nav="join" class="btn-secondary px-3 text-xs flex items-center justify-center gap-1.5">
+                    <span>Patient check-in</span>
+                  </button>
+                </div>
+                <div class="mt-3 text-center">
+                  <button type="button" id="previewTrackBtn" class="text-xs font-medium text-forest hover:underline">
+                    Preview live patient tracker (Token ${esc(stats.waiting[0]?.token || stats.current?.token || '001')})
+                  </button>
+                </div>
+              </div>
+
+              <!-- Footer -->
+              <div class="text-center mt-4 text-xs text-muted flex items-center justify-center gap-4">
+                <span>${esc(state.clinic.address)}</span>
+                <span>&bull;</span>
+                <button type="button" data-nav="privacy" class="hover:text-forest hover:underline">Privacy notice</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderDisplay() {
+        const stats = computeStats();
+        const nextFive = stats.waiting.slice(0, 5);
+        return `
+          <div class="h-screen w-full overflow-hidden bg-darkpine text-ivory flex flex-col justify-between px-6 py-5 sm:px-10 sm:py-7">
+            <!-- Top Bar (Single Clinic Name, No Duplicate!) -->
+            <header class="flex items-center justify-between gap-4 shrink-0 border-b border-gold/30 pb-4">
+              <div class="flex items-center gap-3 min-w-0">
+                ${clinicLogoSvg(42, true)}
+                <div class="min-w-0">
+                  <h1 class="font-display text-2xl sm:text-3xl font-semibold tracking-wide text-ivory leading-none truncate">${esc(state.clinic.name)}</h1>
+                  <p class="text-xs sm:text-sm text-ivory/70 mt-1 truncate">${esc(state.clinic.address)} &bull; ${esc(state.clinic.hours)}</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold border ${state.paused ? 'bg-amber-900/60 border-amber-400/50 text-amber-200' : 'bg-forest/80 border-gold/50 text-goldlight'}">
+                  <span class="w-2 h-2 rounded-full ${state.paused ? 'bg-amber-400' : 'bg-emerald-400 pulse-dot'}"></span>
+                  ${state.paused ? 'QUEUE PAUSED' : 'LIVE QUEUE'}
+                </span>
+                <button type="button" id="tvSoundBtn" class="px-3 py-1.5 rounded-lg border border-ivory/20 text-xs font-medium text-ivory/85 hover:bg-white/10 transition" title="Toggle chime">
+                  ${state.soundEnabled ? 'Sound On' : 'Muted'}
+                </button>
+                <button type="button" id="tvFullscreenBtn" class="hidden sm:inline-flex px-3 py-1.5 rounded-lg border border-ivory/20 text-xs font-medium text-ivory/85 hover:bg-white/10 transition">
+                  Fullscreen
+                </button>
+                <button type="button" data-nav="${state.auth ? 'dashboard' : 'signin'}" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-ivory transition">
+                  Exit
+                </button>
+              </div>
+            </header>
+
+            <!-- Centerpiece Now Serving (Viewport-Locked, Zero Overflow) -->
+            <main class="flex-1 flex flex-col items-center justify-center text-center min-h-0 py-2">
+              <p class="text-xs sm:text-sm uppercase tracking-[0.28em] text-goldlight font-semibold mb-2">Now serving</p>
+              <div class="font-display font-semibold text-ivory tv-token select-none">
+                ${stats.current ? esc(stats.current.token) : '&mdash;'}
+              </div>
+              <p class="text-sm sm:text-lg text-ivory/80 mt-2">
+                ${stats.current ? `Please proceed to the consultation room` : (state.paused ? 'Queue is temporarily paused' : 'Waiting for next patient')}
+              </p>
+            </main>
+
+            <!-- Bottom Dock: Next Queue + Live Clock -->
+            <footer class="shrink-0 border-t border-gold/25 pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div class="flex items-center gap-3 flex-wrap">
+                <span class="text-xs uppercase tracking-[0.2em] text-goldlight font-semibold mr-1">Next:</span>
+                ${nextFive.length === 0
+                  ? `<span class="text-sm text-ivory/60">No patients waiting</span>`
+                  : nextFive.map((p, idx) => `
+                    <span class="inline-flex items-center justify-center px-3.5 py-1.5 rounded-lg border ${idx === 0 ? 'bg-gold/20 border-gold text-ivory font-semibold' : 'bg-forest/70 border-ivory/15 text-ivory/90'} font-display text-2xl leading-none">
+                      ${esc(p.token)}
+                    </span>
+                  `).join('')}
+              </div>
+              <div class="text-left sm:text-right shrink-0">
+                <p id="tvClock" class="text-sm sm:text-base font-medium text-ivory/90">${esc(getNowClock())}</p>
+                <p class="text-[11px] text-ivory/50 uppercase tracking-wider">Est. ${stats.avgMin} min / patient &bull; ${stats.waiting.length} waiting</p>
+              </div>
+            </footer>
+          </div>
+        `;
+      }
+
+      function renderRegistrationFormHtml(prefix = 'reg', isPublic = false) {
+        return `
+          <form id="${prefix}Form" class="space-y-4" novalidate>
+            <div id="${prefix}Error" class="hidden p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-sm"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="${prefix}Name" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Full name <span class="text-red-700">*</span></label>
+                <input id="${prefix}Name" type="text" class="input-field" placeholder="e.g. Aarav Sharma" minlength="2" required />
+              </div>
+              <div>
+                <label for="${prefix}Phone" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Mobile number (+91) <span class="text-red-700">*</span></label>
+                <div class="relative">
+                  <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-muted">+91</span>
+                  <input id="${prefix}Phone" type="tel" inputmode="numeric" maxlength="10" class="input-field pl-12" placeholder="98111 22334" required />
+                </div>
+              </div>
+              <div>
+                <label for="${prefix}Email" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Email <span class="text-muted font-normal lowercase">(optional)</span></label>
+                <input id="${prefix}Email" type="email" class="input-field" placeholder="patient@example.com" />
+              </div>
+              <div>
+                <label for="${prefix}Age" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Age <span class="text-muted font-normal lowercase">(optional)</span></label>
+                <input id="${prefix}Age" type="number" min="0" max="120" class="input-field" placeholder="e.g. 32" />
+              </div>
+            </div>
+            <div>
+              <label for="${prefix}Note" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Appointment note <span class="text-muted font-normal lowercase">(optional, max 300 chars)</span></label>
+              <textarea id="${prefix}Note" rows="2" maxlength="300" class="input-field" placeholder="Reason for visit or brief note for the clinic desk..."></textarea>
+            </div>
+            <label class="flex items-start gap-2.5 text-sm text-ink/85 cursor-pointer select-none">
+              <input id="${prefix}Consent" type="checkbox" class="mt-1 h-4 w-4 accent-[#183B32] rounded" required />
+              <span>I agree to the <button type="button" data-nav="privacy" class="text-forest font-semibold underline hover:text-darkpine">privacy notice</button> for queue registration and live status updates.</span>
+            </label>
+            <button type="submit" class="btn-primary w-full sm:w-auto px-8 text-sm tracking-wide">
+              ${isPublic ? 'Get my queue token' : 'Register patient'}
+            </button>
+          </form>
+        `;
+      }
+
+      function renderJoin() {
+        const stats = computeStats();
+        const estWait = stats.waiting.length * stats.avgMin;
+        return `
+          <div class="min-h-screen bg-ivory flex flex-col">
+            <header class="bg-forest text-ivory border-b-2 border-gold px-4 py-4">
+              <div class="max-w-2xl mx-auto flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                  ${clinicLogoSvg(34, true)}
+                  <div>
+                    <p class="font-display text-xl font-semibold leading-none">${esc(state.clinic.name)}</p>
+                    <p class="text-[11px] text-ivory/75 mt-0.5">${esc(state.clinic.hours)}</p>
+                  </div>
+                </div>
+                <button type="button" data-nav="${state.auth ? 'dashboard' : 'signin'}" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition">
+                  ${state.auth ? 'Back to desk' : 'Staff login'}
+                </button>
+              </div>
+            </header>
+
+            <main class="flex-1 max-w-2xl w-full mx-auto px-4 py-8 fade-in">
+              <div class="text-center mb-6">
+                <p class="text-xs uppercase tracking-[0.2em] text-gold font-semibold">Patient Self-Registration</p>
+                <h1 class="font-display text-4xl font-semibold text-forest mt-1">Join today’s queue</h1>
+                <p class="text-sm text-muted mt-1">${esc(state.clinic.address)}</p>
+              </div>
+
+              <div class="grid grid-cols-3 gap-3 mb-6">
+                <div class="card-elevated rounded-lg p-3.5 text-center">
+                  <p class="text-[11px] uppercase tracking-wider text-muted font-semibold">Now serving</p>
+                  <p class="font-display text-3xl font-semibold text-forest leading-tight mt-0.5">${stats.current ? esc(stats.current.token) : '&mdash;'}</p>
+                </div>
+                <div class="card-elevated rounded-lg p-3.5 text-center">
+                  <p class="text-[11px] uppercase tracking-wider text-muted font-semibold">Waiting</p>
+                  <p class="font-display text-3xl font-semibold text-forest leading-tight mt-0.5">${stats.waiting.length}</p>
+                </div>
+                <div class="card-elevated rounded-lg p-3.5 text-center">
+                  <p class="text-[11px] uppercase tracking-wider text-muted font-semibold">Est. wait</p>
+                  <p class="font-display text-3xl font-semibold text-forest leading-tight mt-0.5">~${estWait}m</p>
+                </div>
+              </div>
+
+              ${!state.clinic.selfRegEnabled ? `
+                <div class="card-elevated rounded-xl p-8 text-center border-t-4 border-t-amber-500">
+                  <h2 class="font-display text-2xl font-semibold text-forest mb-2">Self-registration is closed</h2>
+                  <p class="text-sm text-muted">Please check in directly with the front desk at ${esc(state.clinic.name)}.</p>
+                </div>
+              ` : `
+                <div class="card-elevated rounded-xl p-6 sm:p-8 border-t-[3px] border-t-gold">
+                  ${state.paused ? `<div class="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-sm">The queue is currently paused. You can still reserve a token and we’ll notify you once consultations resume.</div>` : ''}
+                  ${renderRegistrationFormHtml('join', true)}
+                </div>
+              `}
+            </main>
+          </div>
+        `;
+      }
+
+      function renderTrack() {
+        const stats = computeStats();
+        let patient = findPatientByRef(state.activeTrackToken);
+        if (!patient) {
+          patient = stats.waiting[0] || stats.current || state.patients[0];
+          if (patient) state.activeTrackToken = patient.id;
+        }
+        if (!patient) {
+          return `
+            <div class="min-h-screen bg-ivory flex items-center justify-center p-6">
+              <div class="card-elevated rounded-xl p-8 text-center max-w-md w-full">
+                <h1 class="font-display text-3xl font-semibold text-forest mb-2">Token not found</h1>
+                <p class="text-sm text-muted mb-5">This token may have expired or been removed.</p>
+                <button type="button" data-nav="join" class="btn-primary px-6 text-sm">Register a new token</button>
+              </div>
+            </div>
+          `;
+        }
+
+        const waitIndex = stats.waiting.findIndex(p => p.id === patient.id);
+        const ahead = patient.status === 'waiting' ? Math.max(0, waitIndex) : 0;
+        const estMinutes = patient.status === 'waiting' ? (ahead + (stats.current ? 1 : 0)) * stats.avgMin : 0;
+        const progressPct = patient.status === 'current' || patient.status === 'completed'
+          ? 100
+          : patient.status === 'waiting'
+            ? Math.min(95, Math.round(100 / (ahead + 1.15)))
+            : 0;
+
+        let bannerText = 'You are in the queue. Relax—we’ll keep this page updated.';
+        let bannerClass = 'bg-antique border-sage/60 text-forest';
+        if (patient.status === 'current') {
+          bannerText = 'It’s your turn! Please proceed to the consultation room now.';
+          bannerClass = 'bg-forest text-ivory border-gold';
+        } else if (patient.status === 'completed') {
+          bannerText = 'Your consultation is marked complete. Thank you for visiting!';
+          bannerClass = 'bg-emerald-50 border-emerald-300 text-emerald-900';
+        } else if (patient.status === 'skipped') {
+          bannerText = 'Your token was skipped. Please speak with the front desk to be recalled.';
+          bannerClass = 'bg-orange-50 border-orange-300 text-orange-900';
+        } else if (patient.status === 'cancelled') {
+          bannerText = 'This token has been cancelled.';
+          bannerClass = 'bg-stone-100 border-stone-300 text-stone-700';
+        } else if (ahead <= state.clinic.tReady) {
+          bannerText = 'Get ready—you are next in line!';
+          bannerClass = 'bg-amber-50 border-gold text-forest';
+        } else if (ahead <= state.clinic.tApproach) {
+          bannerText = 'Approaching your turn. Please stay near the waiting area.';
+          bannerClass = 'bg-antique border-gold/80 text-forest';
+        }
+
+        const alertsOn = !!state.alertsEnabledTokens[patient.token];
+        const notifPerm = getNotificationPermissionState();
+        const trackingUrl = getTrackingUrl(patient);
+        const permLabel = {
+          granted: 'Browser alerts permitted',
+          denied: 'Browser alerts blocked — using in-page alerts',
+          default: 'Tap “Enable alerts” to allow browser notifications',
+          unsupported: 'In-page chime & banner alerts active'
+        }[notifPerm];
+
+        return `
+          <div class="min-h-screen bg-ivory flex flex-col">
+            <header class="bg-forest text-ivory border-b-2 border-gold px-4 py-4">
+              <div class="max-w-lg mx-auto flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                  ${clinicLogoSvg(32, true)}
+                  <div>
+                    <p class="font-display text-xl font-semibold leading-none">${esc(state.clinic.name)}</p>
+                    <p class="text-[11px] text-ivory/70 mt-0.5">Live queue tracker</p>
+                  </div>
+                </div>
+                <button type="button" data-nav="${state.auth ? 'dashboard' : 'signin'}" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition">
+                  ${state.auth ? 'Back to desk' : 'Home'}
+                </button>
+              </div>
+            </header>
+
+            <main class="flex-1 max-w-lg w-full mx-auto px-4 py-8 fade-in">
+              <div class="card-elevated rounded-xl overflow-hidden border-t-[3px] border-t-gold">
+                <div class="p-6 sm:p-8 text-center">
+                  <div class="flex items-center justify-center gap-2 mb-2">
+                    ${statusBadge(patient.status)}
+                    ${state.paused ? `<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300">Queue paused</span>` : ''}
+                  </div>
+                  <p class="text-xs uppercase tracking-[0.22em] text-muted font-semibold mt-2">Your token</p>
+                  <div class="font-display font-semibold text-forest tracker-token my-1">${esc(patient.token)}</div>
+                  <p class="text-sm font-medium text-ink">${esc(patient.name)}</p>
+
+                  <!-- Progress Bar -->
+                  <div class="mt-6">
+                    <div class="h-2.5 w-full bg-antique rounded-full overflow-hidden">
+                      <div class="h-full bg-gold rounded-full transition-all duration-500" style="width:${progressPct}%"></div>
+                    </div>
+                    <div class="flex justify-between text-xs text-muted mt-2">
+                      <span>Now serving: <strong class="text-forest">${stats.current ? esc(stats.current.token) : '&mdash;'}</strong></span>
+                      <span>${patient.status === 'waiting' ? `<strong class="text-forest">${ahead}</strong> ahead &bull; ~${estMinutes} min` : esc(patient.status)}</span>
+                    </div>
+                  </div>
+
+                  <!-- Status Banner -->
+                  <div class="mt-5 p-3.5 rounded-lg border text-sm font-medium ${bannerClass}">
+                    ${esc(bannerText)}
+                  </div>
+
+                  <!-- Notification Status Box -->
+                  <div class="mt-5 p-3.5 rounded-lg bg-ivory border border-antique text-left">
+                    <div class="flex items-center justify-between gap-2">
+                      <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-forest">Turn alerts</p>
+                        <p class="text-xs text-muted mt-0.5">${esc(permLabel)}</p>
+                      </div>
+                      <button type="button" id="testAlertBtn" class="px-3 py-1.5 rounded-lg border border-gold/60 text-xs font-semibold text-forest hover:bg-antique transition shrink-0">
+                        Test alert
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Direct Patient Link Box -->
+                  <div class="mt-3 p-3.5 rounded-lg bg-ivory border border-antique text-left">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-muted mb-1">Your live tracking link</p>
+                    <div class="flex items-center gap-2">
+                      <input type="text" readonly value="${esc(trackingUrl)}" class="w-full text-xs bg-white border border-sage/50 rounded px-2.5 py-2 text-ink select-all" />
+                      <button type="button" id="shareTrackBtn" class="px-3 py-2 rounded bg-forest text-ivory text-xs font-semibold hover:bg-darkpine shrink-0">
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Actions -->
+                  <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button type="button" id="toggleAlertBtn" class="${alertsOn ? 'btn-primary' : 'btn-secondary'} px-4 text-sm">
+                      ${alertsOn ? 'Alerts ON (Mute)' : 'Enable turn alerts'}
+                    </button>
+                    <button type="button" id="nativeShareTrackBtn" class="btn-secondary px-4 text-sm">
+                      Share link
+                    </button>
+                  </div>
+                </div>
+                <div class="bg-antique/60 border-t border-antique px-6 py-3.5 flex items-center justify-between text-xs text-muted">
+                  <span>Registered ${esc(formatTime(patient.createdAt))}</span>
+                  <button type="button" data-nav="display" class="text-forest font-semibold hover:underline">Open TV display</button>
+                </div>
+              </div>
+            </main>
+          </div>
+        `;
+      }
+
+      function renderPrivacy() {
+        return `
+          <div class="min-h-screen bg-ivory flex flex-col">
+            <header class="bg-forest text-ivory border-b-2 border-gold px-4 py-4">
+              <div class="max-w-2xl mx-auto flex items-center justify-between">
+                <span class="font-display text-2xl font-semibold">Smart Queue</span>
+                <button type="button" data-nav="${state.auth ? 'dashboard' : 'signin'}" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition">Back</button>
+              </div>
+            </header>
+            <main class="max-w-2xl mx-auto w-full px-4 py-10 fade-in">
+              <div class="card-elevated rounded-xl p-6 sm:p-8 border-t-[3px] border-t-gold space-y-4">
+                <h1 class="font-display text-4xl font-semibold text-forest">Privacy Notice</h1>
+                <p class="text-sm text-ink/85 leading-relaxed">
+                  <strong>${esc(state.clinic.name)}</strong> uses Smart Queue solely to manage patient turn order, estimate waiting times, and display anonymized token numbers on waiting room screens.
+                </p>
+                <div class="space-y-3 text-sm text-ink/80 leading-relaxed">
+                  <p><strong>Information collected:</strong> Your full name, mobile number, and any optional email, age, or appointment note you choose to share during registration.</p>
+                  <p><strong>Public visibility:</strong> Waiting room displays and tracking links show token numbers only. Your name and phone number are visible only to authorized clinic staff.</p>
+                  <p><strong>Retention &amp; deletion:</strong> Staff can permanently erase patient records at any time from the History panel. Contact the clinic at ${esc(state.clinic.phone)} to request removal.</p>
+                </div>
+              </div>
+            </main>
+          </div>
+        `;
+      }
+
+      function renderDashboard() {
+        const stats = computeStats();
+        const tabs = [
+          { id: 'queue', label: 'Queue' },
+          { id: 'register', label: 'Register' },
+          { id: 'history', label: 'History' },
+          { id: 'analytics', label: 'Analytics' },
+          { id: 'settings', label: 'Settings' },
+          { id: 'backend', label: 'Backend Setup' }
+        ];
+
+        return `
+          <div class="min-h-screen bg-ivory flex flex-col">
+            <!-- Sticky Header -->
+            <header class="sticky top-0 z-30 bg-forest text-ivory border-b-2 border-gold shadow-sm">
+              <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  ${clinicLogoSvg(34, true)}
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="font-display text-2xl font-semibold leading-none tracking-tight">Smart Queue</span>
+                      <span class="hidden sm:inline-block text-[10px] uppercase tracking-widest px-2 py-0.5 rounded bg-gold/20 text-goldlight border border-gold/40">${esc(state.clinic.name)}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" data-nav="display" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition">
+                    TV display
+                  </button>
+                  <button type="button" data-nav="join" class="hidden sm:inline-flex px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition">
+                    Self-check-in
+                  </button>
+                  <button type="button" id="signOutBtn" class="px-3 py-1.5 rounded-lg border border-gold/50 hover:bg-gold/20 text-xs font-semibold text-goldlight transition">
+                    Sign out
+                  </button>
+                </div>
+              </div>
+              <!-- Sub-navigation tabs -->
+              <nav class="max-w-6xl mx-auto px-4 flex items-center gap-1 overflow-x-auto border-t border-white/10">
+                ${tabs.map(t => `
+                  <button type="button" data-tab="${t.id}" class="px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition ${state.dashTab === t.id ? 'border-gold text-ivory' : 'border-transparent text-ivory/70 hover:text-ivory'}">
+                    ${t.label}
+                  </button>
+                `).join('')}
+              </nav>
+            </header>
+
+            <!-- Main Content -->
+            <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1 fade-in">
+              <!-- Compact KPI Strip -->
+              <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+                <div class="card-elevated rounded-xl p-3.5 border-l-4 border-l-gold">
+                  <p class="text-[11px] uppercase tracking-wider text-muted font-semibold">Now serving</p>
+                  <p class="font-display text-3xl font-semibold text-forest mt-0.5">${stats.current ? esc(stats.current.token) : '&mdash;'}</p>
+                </div>
+                <div class="card-elevated rounded-xl p-3.5">
+                  <p class="text-[11px] uppercase tracking-wider text-muted font-semibold">Registered</p>
+                  <p class="font-display text-3xl font-semibold text-forest mt-0.5">${stats.total}</p>
+                </div>
+                <div class="card-elevated rounded-xl p-3.5">
+                  <p class="text-[11px] uppercase tracking-wider text-muted font-semibold">Waiting</p>
+                  <p class="font-display text-3xl font-semibold text-forest mt-0.5">${stats.waiting.length}</p>
+                </div>
+                <div class="card-elevated rounded-xl p-3.5">
+                  <p class="text-[11px] uppercase tracking-wider text-muted font-semibold">Completed</p>
+                  <p class="font-display text-3xl font-semibold text-forest mt-0.5">${stats.completed.length}</p>
+                </div>
+                <div class="card-elevated rounded-xl p-3.5">
+                  <p class="text-[11px] uppercase tracking-wider text-muted font-semibold">Skipped / Cxl</p>
+                  <p class="font-display text-3xl font-semibold text-forest mt-0.5">${stats.skipped.length + stats.cancelled.length}</p>
+                </div>
+                <div class="card-elevated rounded-xl p-3.5">
+                  <p class="text-[11px] uppercase tracking-wider text-muted font-semibold">Avg. minutes</p>
+                  <p class="font-display text-3xl font-semibold text-forest mt-0.5">${stats.avgMin}m</p>
+                </div>
+              </section>
+
+              ${state.dashTab === 'queue' ? renderDashQueue(stats) : ''}
+              ${state.dashTab === 'register' ? renderDashRegister() : ''}
+              ${state.dashTab === 'history' ? renderDashHistory() : ''}
+              ${state.dashTab === 'analytics' ? renderDashAnalytics(stats) : ''}
+              ${state.dashTab === 'settings' ? renderDashSettings() : ''}
+              ${state.dashTab === 'backend' ? renderDashBackend() : ''}
+            </main>
+          </div>
+        `;
+      }
+
+      function renderDashQueue(stats) {
+        const filtered = state.patients.filter(p => state.queueFilter === 'all' || p.status === state.queueFilter);
+        const nextFive = stats.waiting.slice(0, 5);
+
+        return `
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            <!-- Hero Control Card -->
+            <div class="lg:col-span-2 card-elevated rounded-xl p-6 border-t-[3px] border-t-gold flex flex-col justify-between">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div class="flex items-center gap-2 mb-1">
+                    <span class="text-xs uppercase tracking-[0.2em] text-muted font-semibold">Active consultation</span>
+                    <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full ${state.paused ? 'bg-amber-100 text-amber-900' : 'bg-emerald-50 text-emerald-900'}">
+                      <span class="w-1.5 h-1.5 rounded-full ${state.paused ? 'bg-amber-500' : 'bg-emerald-500 pulse-dot'}"></span>
+                      ${state.paused ? 'Paused' : 'Running'}
+                    </span>
+                  </div>
+                  ${stats.current ? `
+                    <div class="flex items-baseline gap-3">
+                      <span class="font-display text-6xl font-semibold text-forest leading-none">${esc(stats.current.token)}</span>
+                      <div>
+                        <p class="text-lg font-semibold text-ink">${esc(stats.current.name)}</p>
+                        <p class="text-xs text-muted">${esc(formatPhone(stats.current.phone))}${stats.current.note ? ` &bull; ${esc(stats.current.note)}` : ''}</p>
+                      </div>
+                    </div>
+                  ` : `
+                    <p class="font-display text-4xl font-semibold text-muted my-2">No patient currently called</p>
+                  `}
+                </div>
+                <div class="flex flex-col sm:items-end gap-2 shrink-0">
+                  <button type="button" id="nextPatientBtn" class="btn-primary px-6 text-sm w-full sm:w-auto">
+                    ${stats.current ? 'Mark attended & next' : 'Call next patient'}
+                  </button>
+                  <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <button type="button" id="pauseQueueBtn" class="btn-secondary px-4 text-xs flex-1 sm:flex-none">
+                      ${state.paused ? 'Resume queue' : 'Pause queue'}
+                    </button>
+                    <button type="button" id="dashSoundBtn" class="btn-secondary px-3 text-xs">
+                      ${state.soundEnabled ? 'Chime On' : 'Muted'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Next 5 Strip -->
+              <div class="mt-6 pt-4 border-t border-antique">
+                <p class="text-[11px] uppercase tracking-wider text-muted font-semibold mb-2.5">Next in line (${nextFive.length})</p>
+                ${nextFive.length === 0 ? `<p class="text-sm text-muted">No patients waiting right now.</p>` : `
+                  <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    ${nextFive.map((p, idx) => `
+                      <button type="button" data-call-id="${esc(p.id)}" class="text-left p-2.5 rounded-lg border transition ${idx === 0 ? 'bg-forest/5 border-gold' : 'bg-ivory/70 border-antique hover:border-sage'}">
+                        <span class="font-display text-xl font-semibold text-forest block leading-none">${esc(p.token)}</span>
+                        <span class="text-xs text-ink truncate block mt-1">${esc(p.name)}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                `}
+              </div>
+            </div>
+
+            <!-- Self-Registration QR Card -->
+            <div class="card-elevated rounded-xl p-5 flex flex-col items-center justify-between text-center">
+              <div>
+                <h2 class="font-display text-2xl font-semibold text-forest">Patient link &amp; QR</h2>
+                <p class="text-xs text-muted mt-1">Patients scan or open the link below</p>
+              </div>
+              <div id="qrContainer" class="my-3 p-3 bg-white rounded-lg border border-antique inline-block"></div>
+              <input type="text" readonly value="${esc(getRegistrationUrl())}" class="w-full text-[11px] bg-ivory border border-sage/50 rounded px-2.5 py-1.5 text-ink mb-2.5 text-center select-all" />
+              <div class="w-full flex gap-2">
+                <button type="button" id="copyRegUrlBtn" class="btn-secondary flex-1 px-3 text-xs">Copy link</button>
+                <button type="button" data-nav="join" class="btn-primary flex-1 px-3 text-xs">Open form</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Today's Queue Table -->
+          <section class="card-elevated rounded-xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-antique flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 class="font-display text-2xl font-semibold text-forest">Today’s queue</h2>
+              <div class="flex items-center gap-1.5 overflow-x-auto">
+                ${['all', 'waiting', 'current', 'completed', 'skipped', 'cancelled'].map(f => `
+                  <button type="button" data-filter="${f}" class="px-3 py-1 rounded-full text-xs font-semibold capitalize whitespace-nowrap border transition ${state.queueFilter === f ? 'bg-forest text-ivory border-forest' : 'bg-white text-muted border-antique hover:border-sage'}">
+                    ${f}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead class="bg-ivory/80 text-[11px] uppercase tracking-wider text-muted border-b border-antique">
+                  <tr>
+                    <th class="px-4 py-3 font-semibold">Token</th>
+                    <th class="px-4 py-3 font-semibold">Patient</th>
+                    <th class="px-4 py-3 font-semibold hidden md:table-cell">Note</th>
+                    <th class="px-4 py-3 font-semibold">Status</th>
+                    <th class="px-4 py-3 font-semibold hidden sm:table-cell">Time</th>
+                    <th class="px-4 py-3 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-antique">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="6" class="px-4 py-8 text-center text-muted text-sm">No patients match this filter.</td></tr>
+                  ` : filtered.map(p => `
+                    <tr class="hover:bg-ivory/50 transition">
+                      <td class="px-4 py-3 font-display text-2xl font-semibold text-forest">${esc(p.token)}</td>
+                      <td class="px-4 py-3">
+                        <div class="font-semibold text-ink">${esc(p.name)}</div>
+                        <div class="text-xs text-muted">${esc(formatPhone(p.phone))}</div>
+                      </td>
+                      <td class="px-4 py-3 text-xs text-muted hidden md:table-cell max-w-xs truncate">${esc(p.note || '—')}</td>
+                      <td class="px-4 py-3">${statusBadge(p.status)}</td>
+                      <td class="px-4 py-3 text-xs text-muted hidden sm:table-cell">${esc(formatTime(p.createdAt))}</td>
+                      <td class="px-4 py-3">
+                        <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                          ${p.status === 'waiting' ? `
+                            <button type="button" data-status-id="${esc(p.id)}" data-new-status="current" class="px-2.5 py-1 rounded bg-forest text-ivory text-xs font-semibold hover:bg-darkpine">Call</button>
+                            <button type="button" data-status-id="${esc(p.id)}" data-new-status="skipped" class="px-2.5 py-1 rounded bg-antique text-forest text-xs font-semibold hover:bg-[#E5E0D3]">Skip</button>
+                          ` : ''}
+                          ${p.status === 'skipped' ? `
+                            <button type="button" data-status-id="${esc(p.id)}" data-new-status="waiting" class="px-2.5 py-1 rounded bg-forest text-ivory text-xs font-semibold hover:bg-darkpine">Recall</button>
+                          ` : ''}
+                          ${p.status === 'current' ? `
+                            <button type="button" data-status-id="${esc(p.id)}" data-new-status="completed" class="px-2.5 py-1 rounded bg-forest text-ivory text-xs font-semibold hover:bg-darkpine">Done</button>
+                          ` : ''}
+                          <button type="button" data-copy-token="${esc(p.id)}" class="px-2.5 py-1 rounded border border-gold/60 text-xs font-medium text-forest hover:bg-antique" title="Copy UUID patient link">Link</button>
+                          <a href="${esc(getWhatsAppShareUrl(p))}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded bg-emerald-800 text-ivory text-xs font-semibold hover:bg-emerald-900" title="Send tracking link on WhatsApp">WA</a>
+                          <button type="button" data-track-token="${esc(p.id)}" class="px-2.5 py-1 rounded border border-sage/60 text-xs font-medium text-forest hover:bg-ivory">View</button>
+                          ${p.status === 'waiting' || p.status === 'current' ? `
+                            <button type="button" data-status-id="${esc(p.id)}" data-new-status="cancelled" class="px-2 py-1 rounded text-xs text-muted hover:text-red-800">Cancel</button>
+                          ` : ''}
+                        </div>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderDashRegister() {
+        const last = state.lastRegisteredId ? state.patients.find(p => p.id === state.lastRegisteredId) : null;
+        return `
+          <div class="max-w-2xl mx-auto space-y-5">
+            ${last ? `
+              <div class="card-elevated rounded-xl p-5 border-l-4 border-l-gold bg-ivory/70">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p class="text-[11px] uppercase tracking-wider text-gold font-semibold">Latest issued patient pass</p>
+                    <p class="font-display text-3xl font-semibold text-forest mt-0.5">Token ${esc(last.token)} &mdash; ${esc(last.name)}</p>
+                    <p class="text-xs text-muted mt-0.5 break-all">${esc(getTrackingUrl(last.token))}</p>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button type="button" data-copy-token="${esc(last.id)}" class="btn-secondary px-3 text-xs min-h-[38px]">Copy link</button>
+                    <a href="${esc(getWhatsAppShareUrl(last))}" target="_blank" rel="noopener noreferrer" class="min-h-[38px] px-3.5 rounded-lg bg-emerald-800 text-ivory text-xs font-semibold inline-flex items-center hover:bg-emerald-900">Send WhatsApp</a>
+                    <button type="button" data-track-token="${esc(last.id)}" class="btn-primary px-3 text-xs min-h-[38px]">Open tracker</button>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+            <div class="card-elevated rounded-xl p-6 sm:p-8 border-t-[3px] border-t-gold">
+              <h2 class="font-display text-3xl font-semibold text-forest">Register walk-in patient</h2>
+              <p class="text-sm text-muted mt-1 mb-6">Issues the next sequential token atomically with optional email, age, and consultation notes.</p>
+              ${renderRegistrationFormHtml('desk', false)}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderDashHistory() {
+        const q = (state.historySearch || '').trim().toLowerCase();
+        const matches = state.patients.filter(p =>
+          !q ||
+          p.name.toLowerCase().includes(q) ||
+          p.phone.includes(q) ||
+          p.token.includes(q)
+        );
+        return `
+          <section class="card-elevated rounded-xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-antique flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="font-display text-2xl font-semibold text-forest">Patient history</h2>
+                <p class="text-xs text-muted">Search by name, mobile number, or token</p>
+              </div>
+              <input id="historySearchInput" type="search" class="input-field sm:max-w-xs min-h-[40px]" placeholder="Search patients..." value="${esc(state.historySearch)}" />
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead class="bg-ivory/80 text-[11px] uppercase tracking-wider text-muted border-b border-antique">
+                  <tr>
+                    <th class="px-4 py-3 font-semibold">Token</th>
+                    <th class="px-4 py-3 font-semibold">Name</th>
+                    <th class="px-4 py-3 font-semibold">Phone</th>
+                    <th class="px-4 py-3 font-semibold hidden sm:table-cell">Age</th>
+                    <th class="px-4 py-3 font-semibold">Status</th>
+                    <th class="px-4 py-3 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-antique">
+                  ${matches.length === 0 ? `
+                    <tr><td colspan="6" class="px-4 py-8 text-center text-muted text-sm">No matching records found.</td></tr>
+                  ` : matches.map(p => `
+                    <tr class="hover:bg-ivory/50 transition">
+                      <td class="px-4 py-3 font-display text-xl font-semibold text-forest">${esc(p.token)}</td>
+                      <td class="px-4 py-3 font-medium text-ink">${esc(p.name)}</td>
+                      <td class="px-4 py-3 text-xs text-muted">${esc(formatPhone(p.phone))}</td>
+                      <td class="px-4 py-3 text-xs text-muted hidden sm:table-cell">${p.age ? esc(p.age) : '—'}</td>
+                      <td class="px-4 py-3">${statusBadge(p.status)}</td>
+                      <td class="px-4 py-3 text-right">
+                        <button type="button" data-erase-id="${esc(p.id)}" class="px-3 py-1 rounded text-xs font-semibold text-red-800 hover:bg-red-50 transition">Delete</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        `;
+      }
+
+      function renderDashAnalytics(stats) {
+        return `
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 card-elevated rounded-xl p-6">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h2 class="font-display text-2xl font-semibold text-forest">Hourly patient flow</h2>
+                  <p class="text-xs text-muted">Sample daily arrivals and average wait minutes</p>
+                </div>
+              </div>
+              <div class="relative h-72">
+                <canvas id="flowChart"></canvas>
+              </div>
+            </div>
+            <div class="card-elevated rounded-xl p-6 flex flex-col justify-between">
+              <div>
+                <h2 class="font-display text-2xl font-semibold text-forest mb-1">Status breakdown</h2>
+                <p class="text-xs text-muted mb-5">Today’s live session distribution</p>
+                <div class="space-y-3.5 text-sm">
+                  ${[
+                    { label: 'Completed', count: stats.completed.length, color: 'bg-forest' },
+                    { label: 'Waiting', count: stats.waiting.length, color: 'bg-gold' },
+                    { label: 'Currently serving', count: stats.current ? 1 : 0, color: 'bg-emerald-700' },
+                    { label: 'Skipped / Cancelled', count: stats.skipped.length + stats.cancelled.length, color: 'bg-sage' }
+                  ].map(item => {
+                    const pct = stats.total ? Math.round((item.count / stats.total) * 100) : 0;
+                    return `
+                      <div>
+                        <div class="flex justify-between text-xs mb-1">
+                          <span class="font-medium text-ink">${item.label}</span>
+                          <span class="text-muted">${item.count} (${pct}%)</span>
+                        </div>
+                        <div class="h-2 bg-antique rounded-full overflow-hidden">
+                          <div class="h-full ${item.color} rounded-full" style="width:${pct}%"></div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+              <div class="mt-6 pt-4 border-t border-antique">
+                <button type="button" id="resetDemoBtn" class="btn-secondary w-full text-xs">Reset sample clinic data</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+
+      function getSupabaseSqlSnippet() {
+        return `-- Smart Queue: Atomic Schema & RPCs (Run in Supabase SQL Editor)
+create extension if not exists pgcrypto;
+
+create table if not exists clinics (
+  id uuid primary key default gen_random_uuid(),
+  name text not null default 'HEALER',
+  address text default '',
+  hours text default '9AM TO 6PM',
+  phone text default '',
+  timezone text default 'Asia/Kolkata',
+  t_approach int default 3,
+  t_ready int default 1,
+  self_reg_enabled boolean default true,
+  paused boolean default false,
+  next_token_num int default 1,
+  updated_at timestamptz default now()
+);
+
+create table if not exists patients (
+  id uuid primary key default gen_random_uuid(),
+  clinic_id uuid not null references clinics(id) on delete cascade,
+  token text not null,
+  name text not null,
+  phone text not null,
+  email text default '',
+  age int,
+  note text default '',
+  status text not null default 'waiting'
+    check (status in ('waiting','current','completed','skipped','cancelled')),
+  request_id uuid unique,
+  created_at timestamptz default now(),
+  started_at timestamptz,
+  completed_at timestamptz
+);
+
+create table if not exists push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  clinic_id uuid not null references clinics(id) on delete cascade,
+  token text not null,
+  endpoint text unique not null,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz default now()
+);
+
+-- Single atomic registration RPC (replaces sequential register + set_details)
+create or replace function register_patient(
+  p_clinic_id uuid,
+  p_name text,
+  p_phone text,
+  p_email text default '',
+  p_age int default null,
+  p_note text default '',
+  p_request_id uuid default gen_random_uuid()
+) returns patients
+language plpgsql security definer as $$
+declare
+  v_num int;
+  v_token text;
+  v_row patients;
+begin
+  select * into v_row from patients where request_id = p_request_id;
+  if found then return v_row; end if;
+
+  update clinics
+    set next_token_num = next_token_num + 1, updated_at = now()
+    where id = p_clinic_id
+    returning next_token_num - 1 into v_num;
+
+  v_token := lpad(v_num::text, 3, '0');
+  insert into patients (clinic_id, token, name, phone, email, age, note, request_id)
+    values (p_clinic_id, v_token, trim(p_name), right(regexp_replace(p_phone,'\\D','','g'),10),
+            coalesce(trim(p_email),''), p_age, left(coalesce(trim(p_note),''),300), p_request_id)
+    returning * into v_row;
+  return v_row;
+end;
+$$;
+
+-- Enable Realtime on patients & clinics
+alter publication supabase_realtime add table patients;
+alter publication supabase_realtime add table clinics;`;
+      }
+
+      function getServiceWorkerSnippet() {
+        return `// sw.js — Deploy at root of smart-queue.vs26102006.workers.dev/sw.js
+self.addEventListener('push', (event) => {
+  const data = event.data ? event.data.json() : {};
+  const title = data.title || 'Smart Queue Update';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: data.body || 'Your turn is approaching.',
+    tag: data.tag || 'smart-queue-alert',
+    renotify: true,
+    data: { url: data.url || '/#display' }
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(clients.openWindow(target));
+});`;
+      }
+
+      function renderDashBackend() {
+        const b = state.backend || defaultState.backend;
+        const sqlText = getSupabaseSqlSnippet();
+        const swText = getServiceWorkerSnippet();
+        const recentAlerts = (state.alertLog || []).slice(0, 6);
+        return `
+          <div class="space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <!-- Config Form -->
+              <div class="lg:col-span-2 card-elevated rounded-xl p-6 sm:p-8 border-t-[3px] border-t-gold">
+                <div class="flex items-start justify-between gap-3 mb-5">
+                  <div>
+                    <h2 class="font-display text-3xl font-semibold text-forest">Backend &amp; Link Setup</h2>
+                    <p class="text-sm text-muted mt-1">Configure your public Cloudflare Worker URL, Supabase credentials, and Web Push VAPID key.</p>
+                  </div>
+                  <span class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                    supabaseStatus === 'connected' ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                    : supabaseStatus === 'error' ? 'bg-red-50 text-red-900 border-red-300'
+                    : 'bg-antique text-forest border-sage/60'
+                  }">
+                    ${supabaseStatus === 'connected' ? 'Live Connected' : supabaseStatus === 'connecting' ? 'Connecting...' : supabaseStatus === 'error' ? 'Connection Error' : 'Local Preview'}
+                  </span>
+                </div>
+
+                <form id="backendForm" class="space-y-4">
+                  <div>
+                    <label for="beBaseUrl" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Public App Base URL (used for patient links &amp; QR)</label>
+                    <input id="beBaseUrl" type="url" class="input-field" value="${esc(b.publicBaseUrl)}" placeholder="https://smart-queue.vs26102006.workers.dev/" />
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label for="beSupaUrl" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Supabase Project URL</label>
+                      <input id="beSupaUrl" type="url" class="input-field" value="${esc(b.supabaseUrl)}" placeholder="https://your-project.supabase.co" />
+                    </div>
+                    <div>
+                      <label for="beClinicId" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Clinic UUID</label>
+                      <input id="beClinicId" type="text" class="input-field" value="${esc(b.clinicId)}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                    </div>
+                  </div>
+                  <div>
+                    <label for="beAnonKey" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Supabase Anon Key (public client key)</label>
+                    <input id="beAnonKey" type="text" class="input-field" value="${esc(b.supabaseAnonKey)}" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." />
+                  </div>
+                  <div>
+                    <label for="beVapid" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">VAPID Public Key (for background push alerts)</label>
+                    <input id="beVapid" type="text" class="input-field" value="${esc(b.vapidPublicKey)}" placeholder="BEl62iUYgUivxIkv69yViEuiBIa..." />
+                  </div>
+                  ${supabaseStatus === 'error' && supabaseErrorMsg ? `<div class="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs">${esc(supabaseErrorMsg)}</div>` : ''}
+                  <div class="flex flex-col sm:flex-row sm:items-center gap-3 pt-2 flex-wrap">
+                    <button type="submit" class="btn-primary px-6 text-sm">Save &amp; connect Supabase</button>
+                    <button type="button" id="disconnectSupaBtn" class="btn-secondary px-4 text-sm">Use local preview</button>
+                    <button type="button" id="copyConfigJsonBtn" class="btn-secondary px-5 text-sm">Copy config JSON</button>
+                  </div>
+                  <p class="text-xs text-muted pt-1">All patient tracking URLs now use real UUIDs (<code class="bg-antique px-1 rounded">#t=&lt;uuid&gt;</code>) instead of short token numbers to eliminate the <code class="bg-antique px-1 rounded">invalid input syntax for type uuid</code> error.</p>
+                </form>
+              </div>
+
+              <!-- Recent Triggered Alerts -->
+              <div class="card-elevated rounded-xl p-6 flex flex-col">
+                <h3 class="font-display text-2xl font-semibold text-forest">Notification log</h3>
+                <p class="text-xs text-muted mt-1 mb-4">Alerts triggered during this session</p>
+                <div class="space-y-2.5 flex-1">
+                  ${recentAlerts.length === 0 ? `
+                    <div class="p-4 rounded-lg bg-ivory border border-antique text-xs text-muted text-center">
+                      No proximity alerts fired yet. Call the next patient or tap “Test alert” on a tracker page.
+                    </div>
+                  ` : recentAlerts.map(a => `
+                    <div class="p-3 rounded-lg bg-ivory border border-antique text-xs">
+                      <div class="flex items-center justify-between gap-2 mb-0.5">
+                        <span class="font-semibold text-forest">Token ${esc(a.token)}</span>
+                        <span class="text-muted">${esc(formatTime(a.ts))}</span>
+                      </div>
+                      <p class="text-ink/80">${esc(a.message)}</p>
+                    </div>
+                  `).join('')}
+                </div>
+                <button type="button" id="triggerDemoAlertBtn" class="btn-secondary w-full text-xs mt-4">Send test notification now</button>
+              </div>
+            </div>
+
+            <!-- Copyable SQL & Service Worker -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div class="card-elevated rounded-xl overflow-hidden">
+                <div class="px-5 py-3.5 bg-forest text-ivory flex items-center justify-between gap-3">
+                  <div>
+                    <h3 class="font-display text-xl font-semibold leading-none">1. Atomic Supabase SQL Schema</h3>
+                    <p class="text-[11px] text-ivory/70 mt-0.5">Fixes partial registration by combining register + details</p>
+                  </div>
+                  <button type="button" id="copySqlBtn" class="px-3 py-1.5 rounded bg-gold/25 border border-gold/50 text-xs font-semibold text-ivory hover:bg-gold/40 shrink-0">Copy SQL</button>
+                </div>
+                <pre class="p-4 text-[11px] leading-relaxed bg-darkpine text-ivory/90 overflow-x-auto max-h-80"><code>${esc(sqlText)}</code></pre>
+              </div>
+
+              <div class="card-elevated rounded-xl overflow-hidden">
+                <div class="px-5 py-3.5 bg-forest text-ivory flex items-center justify-between gap-3">
+                  <div>
+                    <h3 class="font-display text-xl font-semibold leading-none">2. Push Service Worker (sw.js)</h3>
+                    <p class="text-[11px] text-ivory/70 mt-0.5">Background alerts when the patient closes the tab</p>
+                  </div>
+                  <button type="button" id="copySwBtn" class="px-3 py-1.5 rounded bg-gold/25 border border-gold/50 text-xs font-semibold text-ivory hover:bg-gold/40 shrink-0">Copy sw.js</button>
+                </div>
+                <pre class="p-4 text-[11px] leading-relaxed bg-darkpine text-ivory/90 overflow-x-auto max-h-80"><code>${esc(swText)}</code></pre>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderDashSettings() {
+        return `
+          <div class="max-w-2xl mx-auto card-elevated rounded-xl p-6 sm:p-8 border-t-[3px] border-t-gold">
+            <h2 class="font-display text-3xl font-semibold text-forest">Clinic settings</h2>
+            <p class="text-sm text-muted mt-1 mb-6">Changes apply immediately across the TV display, registration form, and live tracker.</p>
+            <form id="settingsForm" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="setName" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Clinic name</label>
+                  <input id="setName" type="text" class="input-field" value="${esc(state.clinic.name)}" required />
+                </div>
+                <div>
+                  <label for="setPhone" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Contact number</label>
+                  <input id="setPhone" type="tel" class="input-field" value="${esc(state.clinic.phone)}" />
+                </div>
+                <div>
+                  <label for="setAddress" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Address</label>
+                  <input id="setAddress" type="text" class="input-field" value="${esc(state.clinic.address)}" />
+                </div>
+                <div>
+                  <label for="setHours" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">Operating hours</label>
+                  <input id="setHours" type="text" class="input-field" value="${esc(state.clinic.hours)}" />
+                </div>
+                <div>
+                  <label for="setApproach" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">“Approaching” threshold (ahead)</label>
+                  <input id="setApproach" type="number" min="1" max="15" class="input-field" value="${esc(state.clinic.tApproach)}" />
+                </div>
+                <div>
+                  <label for="setReady" class="block text-xs font-semibold uppercase tracking-wider text-forest mb-1.5">“Get ready” threshold (ahead)</label>
+                  <input id="setReady" type="number" min="0" max="10" class="input-field" value="${esc(state.clinic.tReady)}" />
+                </div>
+              </div>
+              <label class="flex items-center gap-2.5 text-sm text-ink pt-1 cursor-pointer">
+                <input id="setSelfReg" type="checkbox" class="h-4 w-4 accent-[#183B32] rounded" ${state.clinic.selfRegEnabled ? 'checked' : ''} />
+                <span>Enable patient self-registration via QR code (<code class="text-xs bg-antique px-1.5 py-0.5 rounded">#join</code>)</span>
+              </label>
+              <div class="pt-2">
+                <button type="submit" class="btn-primary px-8 text-sm">Save settings</button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      /* ---------------- Event Binding & Render ---------------- */
+
+      function render() {
+        const app = document.getElementById('app');
+        if (!app) return;
+
+        if (state.view === 'display') app.innerHTML = renderDisplay();
+        else if (state.view === 'join') app.innerHTML = renderJoin();
+        else if (state.view === 'track') app.innerHTML = renderTrack();
+        else if (state.view === 'privacy') app.innerHTML = renderPrivacy();
+        else if (state.view === 'dashboard' && state.auth) app.innerHTML = renderDashboard();
+        else app.innerHTML = renderSignIn();
+
+        bindEvents();
+      }
+
+      function bindRegForm(prefix, isPublic) {
+        const form = document.getElementById(prefix + 'Form');
+        if (!form) return;
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const errEl = document.getElementById(prefix + 'Error');
+          const res = registerPatient({
+            name: document.getElementById(prefix + 'Name').value,
+            phone: document.getElementById(prefix + 'Phone').value,
+            email: document.getElementById(prefix + 'Email').value,
+            age: document.getElementById(prefix + 'Age').value,
+            note: document.getElementById(prefix + 'Note').value,
+            consent: document.getElementById(prefix + 'Consent').checked
+          });
+          if (res.error) {
+            errEl.textContent = res.error;
+            errEl.classList.remove('hidden');
+            return;
+          }
+          errEl.classList.add('hidden');
+          form.reset();
+          if (isLiveDb()) {
+            dbRegisterPatient(res.patient).then((saved) => {
+              if (saved) {
+                const idx = state.patients.findIndex(x => x.id === res.patient.id);
+                if (idx >= 0) state.patients[idx] = saved;
+                state.lastRegisteredId = saved.id;
+                saveState();
+                if (isPublic) navigate('track', { token: saved.id });
+                else render();
+              }
+            });
+          } else {
+            if (isPublic) navigate('track', { token: res.patient.id });
+            else render();
+          }
+        });
+      }
+
+      function renderQrCode() {
+        const el = document.getElementById('qrContainer');
+        if (!el) return;
+        el.innerHTML = '';
+        const url = getRegistrationUrl();
+        try {
+          if (typeof QRCode !== 'undefined') {
+            new QRCode(el, {
+              text: url,
+              width: 148,
+              height: 148,
+              colorDark: '#183B32',
+              colorLight: '#FFFFFF',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+            return;
+          }
+        } catch (e) {}
+        el.innerHTML = `<div class="w-36 h-36 bg-ivory border border-sage/60 rounded flex items-center justify-center text-xs text-muted p-3 text-center">QR preview ready at #join</div>`;
+      }
+
+      function renderAnalyticsChart() {
+        const canvas = document.getElementById('flowChart');
+        if (!canvas || typeof Chart === 'undefined') return;
+        if (chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(canvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: state.hourlyFlow.map(d => d.label),
+            datasets: [
+              {
+                label: 'Patients arrived',
+                data: state.hourlyFlow.map(d => d.count),
+                backgroundColor: '#183B32',
+                borderRadius: 6,
+                yAxisID: 'y'
+              },
+              {
+                label: 'Avg. wait (min)',
+                data: state.hourlyFlow.map(d => d.avgWait),
+                type: 'line',
+                borderColor: '#B69A63',
+                backgroundColor: '#B69A63',
+                borderWidth: 2.5,
+                tension: 0.35,
+                pointRadius: 4,
+                yAxisID: 'y1'
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, color: '#292D2A' } }
+            },
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#EFECE3' }, ticks: { color: '#5D6560' } },
+              y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { color: '#B69A63' } },
+              x: { grid: { display: false }, ticks: { color: '#5D6560' } }
+            }
+          }
+        });
+      }
+
+      function bindEvents() {
+        // Generic navigation
+        document.querySelectorAll('[data-nav]').forEach(btn => {
+          btn.addEventListener('click', () => navigate(btn.getAttribute('data-nav')));
+        });
+
+        // Sign-in view
+        const signinForm = document.getElementById('signinForm');
+        if (signinForm) {
+          signinForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('signinEmail').value.trim();
+            const pw = document.getElementById('signinPassword').value;
+            const errEl = document.getElementById('signinError');
+            if (!email || !email.includes('@')) {
+              errEl.textContent = 'Please enter a valid staff email address.';
+              errEl.classList.remove('hidden');
+              return;
+            }
+            if (!pw || pw.length < 4) {
+              errEl.textContent = 'Please enter your password (at least 4 characters).';
+              errEl.classList.remove('hidden');
+              return;
+            }
+            errEl.classList.add('hidden');
+            state.auth = true;
+            state.staffEmail = email;
+            saveState();
+            toast('Signed in to staff dashboard', 'success');
+            navigate('dashboard');
+          });
+        }
+
+        const togglePwBtn = document.getElementById('togglePwBtn');
+        if (togglePwBtn) {
+          togglePwBtn.addEventListener('click', () => {
+            const input = document.getElementById('signinPassword');
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            togglePwBtn.textContent = show ? 'Hide' : 'Show';
+          });
+        }
+
+        const forgotPwBtn = document.getElementById('forgotPwBtn');
+        if (forgotPwBtn) {
+          forgotPwBtn.addEventListener('click', () => {
+            openModal({
+              title: 'Reset staff password',
+              bodyHtml: `In your live clinic setup, enter your registered email address to send a Supabase password recovery link. In this local preview, any 4+ character password signs you in immediately.`,
+              cancelLabel: 'Close'
+            });
+          });
+        }
+
+        const previewTrackBtn = document.getElementById('previewTrackBtn');
+        if (previewTrackBtn) {
+          previewTrackBtn.addEventListener('click', () => {
+            const stats = computeStats();
+            const p = stats.waiting[0] || stats.current || state.patients[0];
+            navigate('track', { token: p ? p.id : '001' });
+          });
+        }
+
+        // TV Display events
+        if (state.view === 'display') {
+          clockInterval = setInterval(() => {
+            const el = document.getElementById('tvClock');
+            if (el) el.textContent = getNowClock();
+          }, 1000);
+          const tvSoundBtn = document.getElementById('tvSoundBtn');
+          if (tvSoundBtn) {
+            tvSoundBtn.addEventListener('click', () => {
+              state.soundEnabled = !state.soundEnabled;
+              if (state.soundEnabled) playChime();
+              saveState();
+              render();
+            });
+          }
+          const tvFs = document.getElementById('tvFullscreenBtn');
+          if (tvFs) {
+            tvFs.addEventListener('click', () => {
+              try {
+                if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+                else document.exitFullscreen();
+              } catch (e) {}
+            });
+          }
+        }
+
+        // Join form
+        bindRegForm('join', true);
+
+        // Tracker view
+        const toggleAlertBtn = document.getElementById('toggleAlertBtn');
+        if (toggleAlertBtn) {
+          toggleAlertBtn.addEventListener('click', async () => {
+            const activeP = findPatientByRef(state.activeTrackToken);
+            const tok = activeP ? activeP.token : state.activeTrackToken;
+            const nextState = !state.alertsEnabledTokens[tok];
+            state.alertsEnabledTokens[tok] = nextState;
+            if (nextState) {
+              if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                try { await Notification.requestPermission(); } catch (e) {}
+              }
+              playChime();
+              toast(`Turn alerts enabled for token ${tok}`, 'success');
+              logAlert(tok, 'info', 'Turn alerts enabled by patient');
+            } else {
+              toast(`Alerts muted for token ${tok}`, 'info');
+            }
+            saveState();
+            render();
+          });
+        }
+        const testAlertBtn = document.getElementById('testAlertBtn');
+        if (testAlertBtn) {
+          testAlertBtn.addEventListener('click', async () => {
+            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+              try { await Notification.requestPermission(); } catch (e) {}
+            }
+            const p = findPatientByRef(state.activeTrackToken);
+            if (p) {
+              triggerPatientNotification(p, `Token ${p.token} — Test Alert`, `Notifications and chime are working for ${state.clinic.name}.`, 'urgent');
+              saveState();
+            }
+          });
+        }
+        const shareTrackBtn = document.getElementById('shareTrackBtn');
+        if (shareTrackBtn) {
+          shareTrackBtn.addEventListener('click', () => {
+            copyText(getTrackingUrl(state.activeTrackToken), 'Tracking link');
+          });
+        }
+        const nativeShareTrackBtn = document.getElementById('nativeShareTrackBtn');
+        if (nativeShareTrackBtn) {
+          nativeShareTrackBtn.addEventListener('click', () => {
+            const p = findPatientByRef(state.activeTrackToken);
+            if (p) shareTrackingLink(p);
+          });
+        }
+
+        // Dashboard controls
+        const signOutBtn = document.getElementById('signOutBtn');
+        if (signOutBtn) {
+          signOutBtn.addEventListener('click', () => {
+            state.auth = false;
+            saveState();
+            toast('Signed out', 'info');
+            navigate('signin');
+          });
+        }
+
+        document.querySelectorAll('[data-tab]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.dashTab = btn.getAttribute('data-tab');
+            saveState();
+            render();
+          });
+        });
+
+        const nextPatientBtn = document.getElementById('nextPatientBtn');
+        if (nextPatientBtn) nextPatientBtn.addEventListener('click', callNextPatient);
+
+        const pauseQueueBtn = document.getElementById('pauseQueueBtn');
+        if (pauseQueueBtn) pauseQueueBtn.addEventListener('click', togglePause);
+
+        const dashSoundBtn = document.getElementById('dashSoundBtn');
+        if (dashSoundBtn) {
+          dashSoundBtn.addEventListener('click', () => {
+            state.soundEnabled = !state.soundEnabled;
+            if (state.soundEnabled) playChime();
+            saveState();
+            render();
+          });
+        }
+
+        document.querySelectorAll('[data-call-id]').forEach(btn => {
+          btn.addEventListener('click', () => updatePatientStatus(btn.getAttribute('data-call-id'), 'current'));
+        });
+
+        document.querySelectorAll('[data-filter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.queueFilter = btn.getAttribute('data-filter');
+            render();
+          });
+        });
+
+        document.querySelectorAll('[data-status-id]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            updatePatientStatus(btn.getAttribute('data-status-id'), btn.getAttribute('data-new-status'));
+          });
+        });
+
+        document.querySelectorAll('[data-track-token]').forEach(btn => {
+          btn.addEventListener('click', () => navigate('track', { token: btn.getAttribute('data-track-token') }));
+        });
+
+        document.querySelectorAll('[data-copy-token]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const ref = btn.getAttribute('data-copy-token');
+            const p = findPatientByRef(ref);
+            copyText(getTrackingUrl(p || ref), p ? `Token ${p.token} UUID link` : 'Tracking link');
+          });
+        });
+
+        // Backend Setup form & copy buttons
+        const backendForm = document.getElementById('backendForm');
+        if (backendForm) {
+          backendForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            state.backend = {
+              mode: 'local',
+              publicBaseUrl: document.getElementById('beBaseUrl').value.trim() || 'https://smart-queue.vs26102006.workers.dev/',
+              supabaseUrl: document.getElementById('beSupaUrl').value.trim(),
+              supabaseAnonKey: document.getElementById('beAnonKey').value.trim(),
+              clinicId: document.getElementById('beClinicId').value.trim(),
+              vapidPublicKey: document.getElementById('beVapid').value.trim()
+            };
+            saveState();
+            if (state.backend.supabaseUrl && state.backend.supabaseAnonKey && state.backend.clinicId) {
+              await connectSupabaseLive(true);
+            } else {
+              supabaseStatus = 'local';
+              toast('Public URL & config saved locally', 'success');
+              render();
+            }
+          });
+        }
+        const disconnectSupaBtn = document.getElementById('disconnectSupaBtn');
+        if (disconnectSupaBtn) {
+          disconnectSupaBtn.addEventListener('click', () => {
+            if (supabaseClient && supabaseChannel) {
+              try { supabaseClient.removeChannel(supabaseChannel); } catch (e) {}
+            }
+            supabaseClient = null;
+            supabaseChannel = null;
+            supabaseStatus = 'local';
+            supabaseErrorMsg = '';
+            state.backend.mode = 'local';
+            saveState();
+            toast('Switched to local preview mode', 'info');
+            render();
+          });
+        }
+        const copyConfigJsonBtn = document.getElementById('copyConfigJsonBtn');
+        if (copyConfigJsonBtn) {
+          copyConfigJsonBtn.addEventListener('click', () => copyText(JSON.stringify(state.backend, null, 2), 'Config JSON'));
+        }
+        const copySqlBtn = document.getElementById('copySqlBtn');
+        if (copySqlBtn) {
+          copySqlBtn.addEventListener('click', () => copyText(getSupabaseSqlSnippet(), 'Supabase SQL'));
+        }
+        const copySwBtn = document.getElementById('copySwBtn');
+        if (copySwBtn) {
+          copySwBtn.addEventListener('click', () => copyText(getServiceWorkerSnippet(), 'sw.js'));
+        }
+        const triggerDemoAlertBtn = document.getElementById('triggerDemoAlertBtn');
+        if (triggerDemoAlertBtn) {
+          triggerDemoAlertBtn.addEventListener('click', () => {
+            const p = computeStats().waiting[0] || computeStats().current || state.patients[0];
+            if (p) {
+              triggerPatientNotification(p, `Token ${p.token} — Test Alert`, `Live alert & chime check for ${state.clinic.name}.`, 'urgent');
+              saveState();
+              render();
+            }
+          });
+        }
+
+        document.querySelectorAll('[data-erase-id]').forEach(btn => {
+          btn.addEventListener('click', () => erasePatient(btn.getAttribute('data-erase-id')));
+        });
+
+        const copyRegUrlBtn = document.getElementById('copyRegUrlBtn');
+        if (copyRegUrlBtn) {
+          copyRegUrlBtn.addEventListener('click', () => copyText(getRegistrationUrl(), 'Registration link'));
+        }
+
+        // Desk register form
+        bindRegForm('desk', false);
+
+        // History search (preserve focus on rerender)
+        const histSearch = document.getElementById('historySearchInput');
+        if (histSearch) {
+          histSearch.addEventListener('input', (e) => {
+            const pos = e.target.selectionStart;
+            state.historySearch = e.target.value;
+            render();
+            const nextInput = document.getElementById('historySearchInput');
+            if (nextInput) {
+              nextInput.focus();
+              try { nextInput.setSelectionRange(pos, pos); } catch (err) {}
+            }
+          });
+        }
+
+        // Analytics reset
+        const resetDemoBtn = document.getElementById('resetDemoBtn');
+        if (resetDemoBtn) {
+          resetDemoBtn.addEventListener('click', () => {
+            openModal({
+              title: 'Reset sample clinic data?',
+              bodyHtml: 'This restores the initial 8 sample patients and default HEALER settings.',
+              confirmLabel: 'Reset data',
+              danger: true,
+              onConfirm: () => {
+                state = JSON.parse(JSON.stringify(defaultState));
+                state.auth = true;
+                state.view = 'dashboard';
+                state.dashTab = 'queue';
+                saveState();
+                toast('Sample data restored', 'success');
+                render();
+              }
+            });
+          });
+        }
+
+        // Settings form
+        const settingsForm = document.getElementById('settingsForm');
+        if (settingsForm) {
+          settingsForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            state.clinic.name = document.getElementById('setName').value.trim() || 'HEALER';
+            state.clinic.phone = document.getElementById('setPhone').value.trim();
+            state.clinic.address = document.getElementById('setAddress').value.trim();
+            state.clinic.hours = document.getElementById('setHours').value.trim();
+            state.clinic.tApproach = Math.max(1, Number(document.getElementById('setApproach').value) || 3);
+            state.clinic.tReady = Math.max(0, Number(document.getElementById('setReady').value) || 1);
+            state.clinic.selfRegEnabled = document.getElementById('setSelfReg').checked;
+            dbUpdateClinic({
+              name: state.clinic.name,
+              phone: state.clinic.phone,
+              address: state.clinic.address,
+              hours: state.clinic.hours,
+              t_approach: state.clinic.tApproach,
+              t_ready: state.clinic.tReady,
+              self_reg_enabled: state.clinic.selfRegEnabled
+            });
+            saveState();
+            toast('Clinic settings saved' + (isLiveDb() ? ' & synced to Supabase' : ''), 'success');
+            render();
+          });
+        }
+
+        if (state.view === 'dashboard' && state.dashTab === 'queue') {
+          renderQrCode();
+        }
+        if (state.view === 'dashboard' && state.dashTab === 'analytics') {
+          renderAnalyticsChart();
+        }
+      }
+
+      window.addEventListener('hashchange', () => {
+        clearTimers();
+        state.view = routeFromHash();
+        render();
+      });
+
+      /* ===== Live backend (Supabase) ===== */
+      const CID='42c5c379-13fb-4d5f-81b8-c3c6d70d3d75', TZ='Asia/Kolkata';
+      const db=window.supabase.createClient('https://cbqiizjonbbxgrxxtwpf.supabase.co','eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNicWlpempvbmJieGdyeHh0d3BmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NTAxMTcsImV4cCI6MjExMzUyNjExN30.1ut15eVMab4jRte4TFe4jBEcIDqS2HiwVSdsawlHzVg');
+      const must=async q=>{const{data,error}=await q;if(error)throw error;return data};
+      const ms=d=>d?new Date(d).getTime():null, fail=e=>toast(e.message||'Something went wrong','error');
+      let sid=null, snap='';
+      Object.assign(state,{patients:[],auth:false,alertsEnabledTokens:{},nextTokenNum:1});
+      state.backend=Object.assign({},state.backend,{clinicId:CID,publicBaseUrl:location.origin+'/'});
+      saveState=function(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify({dashTab:state.dashTab,soundEnabled:state.soundEnabled}))}catch(e){}};
+      isLiveDb=()=>true; evaluateProximityAlerts=()=>{}; connectSupabaseLive=async()=>{await sync(true);return true};
+      const person=(token,status,x)=>Object.assign({id:makeUuid(),token:padToken(token),name:'Patient',phone:'',email:'',age:null,note:'',status,createdAt:Date.now(),startedAt:null,completedAt:null},x);
+      async function sync(force){
+        try{
+          const c=state.clinic;
+          if(state.auth){
+            const k=await must(db.from('clinics').select().eq('id',CID).single());
+            Object.assign(c,{name:k.name,address:k.address||'',hours:k.hours||'',phone:k.contact_number||'',tApproach:k.t_approach,tReady:k.t_ready,selfRegEnabled:k.self_register});
+            const day=new Date().toLocaleDateString('en-CA',{timeZone:TZ});
+            const s=await must(db.from('queue_sessions').select().eq('session_date',day).maybeSingle());
+            const rows=s?await must(db.from('queue_entries').select('*,patients(*)').eq('session_id',s.id).order('sort')):[];
+            sid=s&&s.id; state.paused=!!s&&s.status==='paused'; state.nextTokenNum=s?s.last_token+1:1;
+            state.patients=rows.map(r=>person(r.token_number,r.status,{id:r.tracking_token,eid:r.id,pid:r.patient_id,name:r.patients.full_name,phone:r.patients.phone_number.slice(-10),email:r.patients.email||'',age:r.patients.age,note:r.notes||'',createdAt:ms(r.registered_at),startedAt:ms(r.called_at),completedAt:ms(r.attended_at)}));
+          }else{
+            const k=await must(db.rpc('public_clinic',{c:CID}));
+            Object.assign(c,{name:k.name,address:k.address||'',hours:k.hours||''});
+            if(state.view==='track'){
+              const q=await must(db.rpc('track',{t:state.activeTrackToken}));
+              state.patients=[];
+              if(q){c.phone=q.phone||'';state.paused=q.paused;
+                const before=q.status==='waiting'?q.ahead:0, cur=q.current&&q.status!=='current';
+                if(cur)state.patients.push(person(q.current,'current'));
+                for(let i=cur?1:0;i<before;i++)state.patients.push(person(0,'waiting',{token:'—'}));
+                state.patients.push(person(q.token,q.status,{id:state.activeTrackToken,name:q.name}));
+                state.alertsEnabledTokens[padToken(q.token)]=!!localStorage.getItem('push-'+state.activeTrackToken);}
+            }else{
+              const q=await must(db.rpc('display',{c:CID}));state.paused=!!q.paused;
+              state.patients=(q.current?[person(q.current,'current')]:[]).concat((q.next||[]).map(n=>person(n,'waiting')));
+            }
+          }
+          const now=JSON.stringify([state.view,state.paused,c,state.patients.map(p=>[p.token,p.status,p.name])]);
+          const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement&&document.activeElement.tagName);
+          if(now!==snap&&(force||!typing)){snap=now;render()}
+        }catch(e){if(force)fail(e)}
+      }
+      registerPatient=function(d){
+        const phone=String(d.phone||'').replace(/\D/g,'').slice(-10);
+        if(!d.name||d.name.trim().length<2)return{error:'Please enter the patient’s full name (at least 2 characters).'};
+        if(!/^[6-9]\d{9}$/.test(phone))return{error:'Please enter a valid 10-digit Indian mobile number starting with 6–9.'};
+        if(!d.consent)return{error:'Please agree to the privacy notice to continue.'};
+        return{patient:{id:makeUuid(),name:d.name.trim(),phone,email:(d.email||'').trim(),age:d.age?Number(d.age):null,note:(d.note||'').trim().slice(0,300)}};
+      };
+      dbRegisterPatient=async p=>{try{
+        const t=await must(db.rpc('register',{c:CID,p_name:p.name,p_phone:'+91'+p.phone,p_req:p.id}));
+        await must(db.rpc('set_details',{t,p_email:p.email,p_age:p.age,p_notes:p.note}));
+        state.lastRegisteredId=t; if(state.auth)await sync(true); toast('Patient registered','success'); return{id:t};
+      }catch(e){fail(e);return null}};
+      const act=async(fn,args)=>{try{await must(db.rpc(fn,args))}catch(e){fail(e)}await sync(true)};
+      const curEntry=()=>(state.patients.find(p=>p.status==='current')||{}).eid||null;
+      callNextPatient=()=>act('queue_action',{p_action:'next',p_entry:curEntry()});
+      togglePause=()=>act('queue_action',{p_action:state.paused?'resume':'pause'});
+      updatePatientStatus=(id,st)=>{const p=state.patients.find(x=>x.id===id);if(!p)return;
+        if(st==='current')return act('staff_call',{p_entry:p.eid});
+        if(st==='completed'){if(p.status!=='current')return toast('Call this patient before completing the visit','warn');return callNextPatient()}
+        return act('queue_action',{p_action:{skipped:'skip',cancelled:'cancel',waiting:'recall'}[st],p_entry:p.eid})};
+      dbDeletePatient=async id=>{const p=state.patients.find(x=>x.id===id);if(p)await act('erase_patient',{p:p.pid})};
+      dbUpdateClinic=async x=>{if(!('name' in x))return;
+        const ready=Math.max(1,x.t_ready);
+        try{await must(db.from('clinics').update({name:x.name,address:x.address,hours:x.hours,contact_number:x.phone,t_ready:ready,t_approach:Math.max(ready+1,x.t_approach),self_register:x.self_reg_enabled}).eq('id',CID))}catch(e){fail(e)}await sync(true)};
+      document.addEventListener('submit',async e=>{if(e.target.id!=='signinForm')return;e.preventDefault();e.stopPropagation();
+        const email=document.getElementById('signinEmail').value.trim();
+        const{error}=await db.auth.signInWithPassword({email,password:document.getElementById('signinPassword').value});
+        if(error)return fail(error);state.auth=true;state.staffEmail=email;navigate('dashboard');sync(true)},true);
+      const key=db.functions.invoke('push').then(r=>r.data&&r.data.publicKey);
+      if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+      document.addEventListener('click',async e=>{
+        if(e.target.closest('#signOutBtn')){await db.auth.signOut();state.patients=[];return}
+        if(!e.target.closest('#toggleAlertBtn'))return;e.stopPropagation();
+        try{if(!('PushManager' in window))throw Error('On iPhone, add this page to the Home Screen first.');
+          if(await Notification.requestPermission()!=='granted')throw Error('Notifications are blocked in browser settings.');
+          const reg=await navigator.serviceWorker.ready;
+          const s=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:await key});
+          await must(db.rpc('subscribe_push',{t:state.activeTrackToken,s:s.toJSON()}));
+          localStorage.setItem('push-'+state.activeTrackToken,'1');toast('Phone alerts are on','success');await sync(true);
+        }catch(x){fail(x)}},true);
+      window.addEventListener('hashchange',()=>{snap='';sync(true)});
+      db.auth.getSession().then(({data})=>{if(data.session){state.auth=true;state.staffEmail=data.session.user.email;state.view=routeFromHash();render()}sync(true)});
+      setInterval(sync,5000);
+
+      if(state.dashTab==='backend')state.dashTab='queue';
+      // Boot
+      state.view = routeFromHash();
+      render();
+    })();
+  </script>
+</body>
+</html>

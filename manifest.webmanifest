@@ -1,0 +1,9 @@
+{
+  "name": "Smart Queue",
+  "short_name": "SmartQueue",
+  "description": "Real-time clinic queue management with live tracking links and waiting room TV display.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#102B25",
+  "theme_color": "#183B32"
+}
